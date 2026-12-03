@@ -6,6 +6,7 @@
 #   update.sh ref <ref>  install a local ref (development deploys)
 # Runs as root from a copy in /run, because it replaces the checkout it came from.
 set -uo pipefail
+export PYTHONUTF8=1 LC_ALL=C.UTF-8   # status messages contain umlauts
 APP=/opt/matrixd/app
 DATA=/var/lib/matrixd
 REQ=$DATA/update-request
