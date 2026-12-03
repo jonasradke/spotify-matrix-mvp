@@ -1,0 +1,125 @@
+"""Output drivers: the real LED matrix (Pi) and an in-memory emulator (PC / preview).
+
+Both take finished RGB frames from the compositor. ``show`` may block (the hardware
+driver waits for vsync), so the compositor calls it from a worker thread.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+from typing import Protocol
+
+from PIL import Image
+
+from ..config import MatrixSettings
+
+
+class Driver(Protocol):
+    width: int
+    height: int
+
+    def show(self, frame: Image.Image, brightness: int) -> None: ...
+    def clear(self) -> None: ...
+    def close(self) -> None: ...
+
+
+class EmulatorDriver:
+    """Keeps the latest frame in memory and wakes up waiting viewers.
+
+    Brightness is applied to the pixels so the preview looks like the panel.
+    """
+
+    def __init__(self, width: int = 64, height: int = 64):
+        self.width = width
+        self.height = height
+        self._lock = threading.Lock()
+        self._frame = bytes(width * height * 3)
+        self._seq = 0
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._event: asyncio.Event | None = None
+
+    def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
+        self._loop = loop
+        self._event = asyncio.Event()
+
+    def show(self, frame: Image.Image, brightness: int) -> None:
+        if brightness < 100:
+            factor = max(0, min(100, brightness)) / 100
+            frame = frame.point(lambda v: int(v * factor))
+        data = frame.convert("RGB").tobytes()
+        with self._lock:
+            if data == self._frame:
+                return
+            self._frame = data
+            self._seq += 1
+        if self._loop and self._event:
+            self._loop.call_soon_threadsafe(self._event.set)
+
+    def clear(self) -> None:
+        self.show(Image.new("RGB", (self.width, self.height)), 100)
+
+    def close(self) -> None:
+        pass
+
+    def snapshot(self) -> tuple[int, bytes]:
+        with self._lock:
+            return self._seq, self._frame
+
+    async def wait_for_frame(self, after_seq: int, timeout: float = 5.0) -> tuple[int, bytes]:
+        """Wait until a frame newer than ``after_seq`` exists (or timeout)."""
+        assert self._event is not None, "bind_loop() first"
+        seq, data = self.snapshot()
+        if seq != after_seq:
+            return seq, data
+        self._event.clear()
+        try:
+            await asyncio.wait_for(self._event.wait(), timeout)
+        except asyncio.TimeoutError:
+            pass
+        return self.snapshot()
+
+
+class HardwareDriver:
+    """hzeller rpi-rgb-led-matrix with double buffering (SwapOnVSync)."""
+
+    def __init__(self, cfg: MatrixSettings, drop_privileges_to: str | None = "matrix"):
+        from rgbmatrix import RGBMatrix, RGBMatrixOptions  # only available on the Pi
+
+        opts = RGBMatrixOptions()
+        opts.rows = cfg.rows
+        opts.cols = cfg.cols
+        opts.chain_length = cfg.chain_length
+        opts.parallel = cfg.parallel
+        opts.hardware_mapping = cfg.hardware_mapping
+        opts.gpio_slowdown = cfg.gpio_slowdown
+        opts.pwm_bits = cfg.pwm_bits
+        opts.pwm_lsb_nanoseconds = cfg.pwm_lsb_nanoseconds
+        opts.limit_refresh_rate_hz = cfg.limit_refresh_rate_hz
+        opts.show_refresh_rate = 1 if cfg.show_refresh_rate else 0
+        if drop_privileges_to:
+            opts.drop_privileges = True
+            opts.drop_priv_user = drop_privileges_to
+            opts.drop_priv_group = drop_privileges_to
+        else:
+            opts.drop_privileges = False
+
+        self._matrix = RGBMatrix(options=opts)
+        self._canvas = self._matrix.CreateFrameCanvas()
+        self.width = self._matrix.width
+        self.height = self._matrix.height
+
+    def show(self, frame: Image.Image, brightness: int) -> None:
+        self._canvas.brightness = max(1, min(100, brightness))
+        self._canvas.SetImage(frame.convert("RGB"))
+        self._canvas = self._matrix.SwapOnVSync(self._canvas)
+
+    def clear(self) -> None:
+        self._canvas.Clear()
+        self._canvas = self._matrix.SwapOnVSync(self._canvas)
+
+    def close(self) -> None:
+        try:
+            self._matrix.Clear()
+        except Exception:
+            pass

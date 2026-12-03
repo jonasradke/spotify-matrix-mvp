@@ -1,0 +1,104 @@
+"""The render loop: picks a screen, renders it, crossfades on changes, pushes frames.
+
+Runs at a fixed frame rate on the asyncio loop. Rendering a 64x64 frame takes well
+under a millisecond; the (possibly blocking) driver call runs in a worker thread,
+so network code never stalls the display and vice versa.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from datetime import datetime
+from typing import Callable
+
+from PIL import Image
+
+from ..config import SettingsStore
+from ..scheduler import choose_screen
+from ..screens import RenderContext, Screen
+from ..state import AppState
+from .driver import Driver
+
+log = logging.getLogger(__name__)
+
+FADE_SECONDS = 0.4
+
+
+class Compositor:
+    def __init__(
+        self,
+        driver: Driver,
+        store: SettingsStore,
+        state: AppState,
+        screens: dict[str, Screen],
+        fps: int = 30,
+        clock: Callable[[], datetime] = datetime.now,
+    ):
+        self.driver = driver
+        self.store = store
+        self.state = state
+        self.screens = screens
+        self.fps = fps
+        self.clock = clock
+        self.current_key: str | None = None
+        self._last_frame: Image.Image | None = None
+        self._fade_from: Image.Image | None = None
+        self._fade_start = 0.0
+        self._last_pushed: tuple[bytes, int] | None = None
+        self._stop = asyncio.Event()
+        self.frames_rendered = 0
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def render_frame(self, t: float) -> Image.Image:
+        """Render one composed frame at monotonic time ``t`` (no I/O)."""
+        settings = self.store.current
+        now = self.clock()
+        key = choose_screen(settings, self.state, now, t)
+        if key not in self.screens:
+            key = "off"
+        if key != self.current_key:
+            log.info("screen: %s -> %s", self.current_key, key)
+            if self._last_frame is not None:
+                self._fade_from = self._last_frame
+                self._fade_start = t
+            self.current_key = key
+        ctx = RenderContext(self.driver.width, self.driver.height, now, t, settings, self.state)
+        frame = self.screens[key].render(ctx)
+        if self._fade_from is not None:
+            alpha = (t - self._fade_start) / FADE_SECONDS
+            if alpha >= 1:
+                self._fade_from = None
+            else:
+                frame = Image.blend(self._fade_from, frame, max(0.0, alpha))
+        self._last_frame = frame
+        self.frames_rendered += 1
+        return frame
+
+    async def run(self) -> None:
+        period = 1 / self.fps
+        next_tick = time.monotonic()
+        while not self._stop.is_set():
+            t = time.monotonic()
+            try:
+                frame = self.render_frame(t)
+                brightness = self.store.current.display.brightness
+                key = (frame.tobytes(), brightness)
+                if key != self._last_pushed:  # unchanged frames stay on the panel as-is
+                    await asyncio.to_thread(self.driver.show, frame, brightness)
+                    self._last_pushed = key
+            except Exception:
+                log.exception("render failed")
+            next_tick += period
+            delay = next_tick - time.monotonic()
+            if delay < -period:  # fell behind (e.g. suspended): resync instead of bursting
+                next_tick = time.monotonic()
+                delay = 0
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=max(0.0, delay))
+            except asyncio.TimeoutError:
+                pass
+        await asyncio.to_thread(self.driver.clear)

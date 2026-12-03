@@ -17,3 +17,8 @@ cert.pem
 key.pem
 settings.json
 rpi-rgb-led-matrix/
+# rewrite
+data/
+__pycache__/
+.pytest_cache/
+*.egg-info/

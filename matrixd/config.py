@@ -1,0 +1,215 @@
+"""Typed, validated settings stored as JSON with atomic saves.
+
+Every value coming from disk or from the web UI goes through ``Settings.from_dict``,
+which clamps numbers, checks colours and times and falls back to defaults for
+anything missing or malformed. A broken settings file can never stop the panel.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tempfile
+import threading
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+from typing import Any
+
+HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+IDLE_MODES = ("off", "clock", "clock_date")
+HARDWARE_MAPPINGS = ("adafruit-hat-pwm", "adafruit-hat", "regular", "regular-pi1")
+
+
+def _color(value: Any, default: str) -> str:
+    return value.upper() if isinstance(value, str) and HEX_COLOR.match(value) else default
+
+
+def _time(value: Any, default: str) -> str:
+    return value if isinstance(value, str) and HHMM.match(value) else default
+
+
+def _int(value: Any, default: int, lo: int, hi: int) -> int:
+    try:
+        return max(lo, min(hi, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _bool(value: Any, default: bool) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        if value.lower() in ("1", "true", "on", "yes"):
+            return True
+        if value.lower() in ("0", "false", "off", "no"):
+            return False
+    return default
+
+
+def _choice(value: Any, default: str, options: tuple[str, ...]) -> str:
+    return value if value in options else default
+
+
+@dataclass
+class DisplaySettings:
+    brightness: int = 70  # 1..100
+    show_progress: bool = True
+    progress_color: str = "#1ED760"
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "DisplaySettings":
+        x = cls()
+        return cls(
+            brightness=_int(d.get("brightness"), x.brightness, 1, 100),
+            show_progress=_bool(d.get("show_progress"), x.show_progress),
+            progress_color=_color(d.get("progress_color"), x.progress_color),
+        )
+
+
+@dataclass
+class IdleSettings:
+    mode: str = "clock"  # off | clock | clock_date
+    color: str = "#1ED760"
+    # Idle screen is hidden between quiet_start and quiet_end. Equal = disabled.
+    quiet_start: str = "00:00"
+    quiet_end: str = "00:00"
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "IdleSettings":
+        x = cls()
+        return cls(
+            mode=_choice(d.get("mode"), x.mode, IDLE_MODES),
+            color=_color(d.get("color"), x.color),
+            quiet_start=_time(d.get("quiet_start"), x.quiet_start),
+            quiet_end=_time(d.get("quiet_end"), x.quiet_end),
+        )
+
+
+@dataclass
+class MatrixSettings:
+    """Hardware options. Changes need a restart of the daemon."""
+
+    rows: int = 64
+    cols: int = 64
+    chain_length: int = 1
+    parallel: int = 1
+    hardware_mapping: str = "adafruit-hat-pwm"
+    # Defaults are the values the old MVP shipped with on this panel.
+    gpio_slowdown: int = 1
+    pwm_bits: int = 11
+    pwm_lsb_nanoseconds: int = 75
+    limit_refresh_rate_hz: int = 165  # 0 = unlimited
+    show_refresh_rate: bool = False
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "MatrixSettings":
+        x = cls()
+        return cls(
+            rows=_int(d.get("rows"), x.rows, 8, 128),
+            cols=_int(d.get("cols"), x.cols, 8, 128),
+            chain_length=_int(d.get("chain_length"), x.chain_length, 1, 8),
+            parallel=_int(d.get("parallel"), x.parallel, 1, 3),
+            hardware_mapping=_choice(d.get("hardware_mapping"), x.hardware_mapping, HARDWARE_MAPPINGS),
+            gpio_slowdown=_int(d.get("gpio_slowdown"), x.gpio_slowdown, 0, 5),
+            pwm_bits=_int(d.get("pwm_bits"), x.pwm_bits, 1, 11),
+            pwm_lsb_nanoseconds=_int(d.get("pwm_lsb_nanoseconds"), x.pwm_lsb_nanoseconds, 50, 3000),
+            limit_refresh_rate_hz=_int(d.get("limit_refresh_rate_hz"), x.limit_refresh_rate_hz, 0, 1000),
+            show_refresh_rate=_bool(d.get("show_refresh_rate"), x.show_refresh_rate),
+        )
+
+
+@dataclass
+class Settings:
+    display: DisplaySettings = field(default_factory=DisplaySettings)
+    idle: IdleSettings = field(default_factory=IdleSettings)
+    matrix: MatrixSettings = field(default_factory=MatrixSettings)
+
+    @classmethod
+    def from_dict(cls, d: Any) -> "Settings":
+        d = d if isinstance(d, dict) else {}
+
+        def section(name: str) -> dict:
+            v = d.get(name)
+            return v if isinstance(v, dict) else {}
+
+        return cls(
+            display=DisplaySettings.from_dict(section("display")),
+            idle=IdleSettings.from_dict(section("idle")),
+            matrix=MatrixSettings.from_dict(section("matrix")),
+        )
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    def merged(self, patch: dict) -> "Settings":
+        """Return new settings with a (partial, nested) patch applied and validated."""
+        base = self.to_dict()
+        for name, values in (patch or {}).items():
+            if name in base and isinstance(values, dict):
+                base[name].update(values)
+        return Settings.from_dict(base)
+
+
+class SettingsStore:
+    """Loads and saves settings; thread-safe; atomic writes (temp file + rename)."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self._lock = threading.Lock()
+        self._settings = self._load()
+        self._listeners: list = []
+
+    def _load(self) -> Settings:
+        try:
+            return Settings.from_dict(json.loads(self.path.read_text(encoding="utf-8")))
+        except FileNotFoundError:
+            return Settings()
+        except (OSError, ValueError):
+            # Corrupt file: keep a copy for inspection and start from defaults.
+            try:
+                self.path.replace(self.path.with_suffix(".corrupt.json"))
+            except OSError:
+                pass
+            return Settings()
+
+    @property
+    def current(self) -> Settings:
+        return self._settings
+
+    def on_change(self, callback) -> None:
+        self._listeners.append(callback)
+
+    def update(self, patch: dict) -> Settings:
+        with self._lock:
+            new = self._settings.merged(patch)
+            self._write(new)
+            old, self._settings = self._settings, new
+        for cb in self._listeners:
+            cb(old, new)
+        return new
+
+    def save(self) -> None:
+        with self._lock:
+            self._write(self._settings)
+
+    def _write(self, settings: Settings) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".settings-", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(settings.to_dict(), f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+
+
+def section_names() -> list[str]:
+    return [f.name for f in fields(Settings)]

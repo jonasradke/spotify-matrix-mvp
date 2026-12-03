@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matrix – Live-Vorschau</title>
+<style>
+  :root { --bg:#0e0e10; --card:#18181b; --line:#2a2a2e; --text:#f2f2f2; --muted:#a1a1aa; --accent:#1ed760; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 20px 40px; display:grid; gap:20px; grid-template-columns: minmax(0,1fr) 300px; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  h1 { font-size: 20px; margin: 0 0 4px; letter-spacing:-.01em; }
+  .sub { color: var(--muted); margin:0 0 16px; font-size: 13px; }
+  .panel { background:#000; border-radius:14px; padding:14px; border:1px solid var(--line); }
+  canvas { width:100%; aspect-ratio:1; display:block; image-rendering: pixelated; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; display:grid; gap:14px; align-content:start; }
+  label { display:grid; gap:6px; font-size:13px; color:var(--muted); }
+  select, input[type=text], input[type=number] { background:#0f0f11; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; width:100%; }
+  input[type=range] { width:100%; accent-color: var(--accent); }
+  input[type=color] { width:100%; height:36px; border:1px solid var(--line); border-radius:8px; background:#0f0f11; padding:2px; }
+  button { background:var(--accent); color:#000; border:0; border-radius:8px; padding:9px 12px; font:600 14px system-ui, sans-serif; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+  .row { display:flex; gap:8px; }
+  .row > * { flex:1; }
+  .status { font-size:12px; color:var(--muted); display:flex; gap:8px; align-items:center; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#71717a; }
+  .dot.on { background: var(--accent); }
+  h2 { font-size: 14px; margin:0; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>Live-Vorschau</h1>
+    <p class="sub">Zeigt in Echtzeit, was auf der Matrix zu sehen ist.</p>
+    <div class="panel"><canvas id="c" width="640" height="640"></canvas></div>
+    <p class="status"><span class="dot" id="dot"></span><span id="conn">Verbinde…</span> · Bildschirm: <b id="screen">–</b></p>
+  </section>
+  <aside class="card">
+    <h2>Anzeige</h2>
+    <label>Modus
+      <select id="mode">
+        <option value="">Automatisch</option>
+        <option value="clock">Uhr</option>
+        <option value="clock_date">Uhr + Datum</option>
+        <option value="off">Aus</option>
+      </select>
+    </label>
+    <label>Helligkeit <input id="bri" type="range" min="1" max="100"></label>
+    <label>Idle-Modus
+      <select id="idle">
+        <option value="clock">Uhr</option>
+        <option value="clock_date">Uhr + Datum</option>
+        <option value="off">Aus (schwarz)</option>
+      </select>
+    </label>
+    <label>Textfarbe im Idle-Modus <input id="idlecolor" type="color"></label>
+    <h2>Nachricht</h2>
+    <label>Text <input id="msg" type="text" maxlength="280" placeholder="z. B. Essen ist fertig!"></label>
+    <div class="row">
+      <label>Farbe <input id="msgcolor" type="color" value="#ffffff"></label>
+      <label>Sekunden <input id="secs" type="number" min="1" max="3600" value="10"></label>
+    </div>
+    <div class="row">
+      <button id="send">Anzeigen</button>
+      <button id="clear" class="ghost">Entfernen</button>
+    </div>
+  </aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $('c'), g = canvas.getContext('2d');
+let W = 64, H = 64;
+
+function draw(buf) {
+  const px = new Uint8Array(buf), s = canvas.width / W, r = s * 0.42;
+  g.fillStyle = '#000'; g.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 3, R = px[i], G = px[i + 1], B = px[i + 2];
+    // unlit LEDs stay faintly visible, like the real panel
+    g.fillStyle = (R | G | B) ? `rgb(${R},${G},${B})` : '#0b0b0b';
+    g.beginPath(); g.arc(x * s + s / 2, y * s + s / 2, r, 0, 6.2832); g.fill();
+  }
+}
+
+function connect() {
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/preview`);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { $('dot').classList.add('on'); $('conn').textContent = 'Verbunden'; };
+  ws.onmessage = e => {
+    if (typeof e.data === 'string') { const m = JSON.parse(e.data); W = m.width; H = m.height; }
+    else draw(e.data);
+  };
+  ws.onclose = () => { $('dot').classList.remove('on'); $('conn').textContent = 'Getrennt – neuer Versuch…'; setTimeout(connect, 1500); };
+}
+connect();
+
+const api = (method, path, body) => fetch(path, {
+  method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
+}).then(r => r.json());
+
+async function refresh() {
+  const s = await api('GET', '/api/state');
+  $('screen').textContent = s.screen || '–';
+  if (document.activeElement !== $('bri')) $('bri').value = s.settings.display.brightness;
+  $('idle').value = s.settings.idle.mode;
+  $('idlecolor').value = s.settings.idle.color.toLowerCase();
+  $('mode').value = s.force_mode || '';
+}
+refresh(); setInterval(refresh, 2000);
+
+let briTimer;
+$('bri').oninput = e => { clearTimeout(briTimer); briTimer = setTimeout(() => api('PATCH', '/api/settings', { display: { brightness: +e.target.value } }), 80); };
+$('idle').onchange = e => api('PATCH', '/api/settings', { idle: { mode: e.target.value } }).then(refresh);
+$('idlecolor').onchange = e => api('PATCH', '/api/settings', { idle: { color: e.target.value } });
+$('mode').onchange = e => api('POST', '/api/mode', { mode: e.target.value || null }).then(refresh);
+$('send').onclick = () => {
+  const text = $('msg').value.trim(); if (!text) return;
+  api('POST', '/api/message', { text, color: $('msgcolor').value, seconds: +$('secs').value || 10 }).then(refresh);
+};
+$('clear').onclick = () => api('DELETE', '/api/message').then(refresh);
+</script>
+</body>
+</html>

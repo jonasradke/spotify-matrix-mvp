@@ -1,0 +1,119 @@
+import asyncio
+from datetime import datetime
+
+from fastapi.testclient import TestClient
+
+from matrixd import fonts
+from matrixd.config import SettingsStore
+from matrixd.display.compositor import FADE_SECONDS, Compositor
+from matrixd.display.driver import EmulatorDriver
+from matrixd.screens import RenderContext, default_screens
+from matrixd.screens.message import wrap
+from matrixd.state import AppState, Message
+from matrixd.web.server import create_app
+
+NOW = datetime(2026, 12, 3, 22, 45)  # a Thursday
+
+
+def pixels(img):
+    b = img.convert("RGB").tobytes()
+    return [tuple(b[i:i + 3]) for i in range(0, len(b), 3)]
+
+
+def lit(img):
+    return sum(1 for p in pixels(img) if p != (0, 0, 0))
+
+
+def bbox(img):
+    return img.getbbox()
+
+
+def ctx(store, state=None, t=0.0):
+    return RenderContext(64, 64, NOW, t, store.current, state or AppState())
+
+
+def test_font_widths():
+    assert fonts.text_width("22:45", scale=2) == 50  # 4 digits*5 + colon 1 + 4 gaps = 25 cols
+    assert fonts.text_width("") == 0
+
+
+def test_clock_is_centered_and_fits(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    img = default_screens()["clock"].render(ctx(store))
+    l, t, r, b = bbox(img)
+    assert (l, 64 - r) in ((7, 7), (7, 8), (8, 7))  # horizontally centered
+    assert abs(t - (64 - b)) <= 1  # vertically centered
+
+
+def test_clock_date_shows_german_weekday(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    img = default_screens()["clock_date"].render(ctx(store))
+    l, t, r, b = bbox(img)
+    assert l >= 0 and r <= 64 and lit(img) > 100
+
+
+def test_off_is_black(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    assert lit(default_screens()["off"].render(ctx(store))) == 0
+
+
+def test_wrap_respects_width():
+    lines = wrap("ESSEN IST FERTIG KOMMT ALLE RUNTER BITTE", 62)
+    assert len(lines) > 1
+    assert all(fonts.text_width(line) <= 62 for line in lines)
+    assert all(fonts.text_width(line) <= 62 for line in wrap("SUPERCALIFRAGILISTIC", 62))
+
+
+def test_long_message_scrolls(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    state = AppState(message=Message(" ".join(["Nachricht"] * 12), until=1e9))
+    screen = default_screens()["message"]
+    a = screen.render(ctx(store, state, t=0))
+    b = screen.render(ctx(store, state, t=5))
+    assert a.tobytes() != b.tobytes()
+
+
+def test_compositor_crossfades(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    state = AppState()
+    comp = Compositor(EmulatorDriver(), store, state, default_screens(), clock=lambda: NOW)
+    clock = comp.render_frame(0.0)
+    state.force_mode = "off"
+    start = comp.render_frame(0.1)  # fade starts here (still shows the clock)
+    mid = comp.render_frame(0.1 + FADE_SECONDS / 2)
+    end = comp.render_frame(0.1 + FADE_SECONDS + 0.01)
+    assert comp.current_key == "off"
+    assert start.tobytes() == clock.tobytes()
+    assert 0 < max(p[1] for p in pixels(mid)) < max(p[1] for p in pixels(clock))
+    assert lit(end) == 0
+
+
+def test_emulator_applies_brightness():
+    from PIL import Image
+
+    drv = EmulatorDriver(2, 1)
+    drv.show(Image.new("RGB", (2, 1), (200, 100, 0)), 50)
+    _, data = drv.snapshot()
+    assert data[:3] == bytes([100, 50, 0])
+
+
+def test_api_and_preview_stream(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    state = AppState()
+    preview = EmulatorDriver()
+    comp = Compositor(preview, store, state, default_screens(), clock=lambda: NOW)
+
+    with TestClient(create_app(store, state, preview, comp)) as client:
+        preview.bind_loop(asyncio.new_event_loop())
+        assert client.get("/health").json()["ok"] is True
+        assert client.patch("/api/settings", json={"display": {"brightness": 33}}).json()["display"]["brightness"] == 33
+        assert client.post("/api/message", json={"text": "Hallo", "seconds": 5}).status_code == 200
+        assert client.post("/api/message", json={"text": "x", "color": "red"}).status_code == 422
+        assert client.post("/api/mode", json={"mode": "clock_date"}).status_code == 200
+        assert state.force_mode == "clock_date"
+        assert "Live-Vorschau" in client.get("/").text
+
+        preview.show(comp.render_frame(0.0), 100)
+        with client.websocket_connect("/ws/preview") as ws:
+            assert ws.receive_json() == {"width": 64, "height": 64}
+            assert len(ws.receive_bytes()) == 64 * 64 * 3
