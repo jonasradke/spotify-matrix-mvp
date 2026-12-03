@@ -40,33 +40,37 @@ class EmulatorDriver:
     """Keeps the latest frame in memory and wakes up waiting viewers.
 
     Brightness is applied to the pixels so the preview looks like the panel.
+    ``show`` only stores the frame; the RGB bytes are made when a viewer asks for
+    them, so the preview costs nothing while nobody watches.
     """
 
     def __init__(self, width: int = 64, height: int = 64):
         self.width = width
         self.height = height
         self._lock = threading.Lock()
+        self._pending: tuple[Image.Image, int] | None = None
         self._frame = bytes(width * height * 3)
         self._seq = 0
         self._loop: asyncio.AbstractEventLoop | None = None
         self._event: asyncio.Event | None = None
+        self._luts: dict[int, list[int]] = {}
 
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
         self._event = asyncio.Event()
 
     def show(self, frame: Image.Image, brightness: int) -> None:
-        if brightness < 100:
-            factor = max(0, min(100, brightness)) / 100
-            frame = frame.point(lambda v: int(v * factor))
-        data = frame.convert("RGB").tobytes()
         with self._lock:
-            if data == self._frame:
-                return
-            self._frame = data
+            self._pending = (frame, max(0, min(100, brightness)))
             self._seq += 1
         if self._loop and self._event:
             self._loop.call_soon_threadsafe(self._event.set)
+
+    def _lut(self, brightness: int) -> list[int]:
+        lut = self._luts.get(brightness)
+        if lut is None:
+            lut = self._luts[brightness] = [v * brightness // 100 for v in range(256)] * 3
+        return lut
 
     def clear(self) -> None:
         self.show(Image.new("RGB", (self.width, self.height)), 100)
@@ -76,6 +80,13 @@ class EmulatorDriver:
 
     def snapshot(self) -> tuple[int, bytes]:
         with self._lock:
+            if self._pending is not None:
+                frame, brightness = self._pending
+                frame = frame.convert("RGB")
+                if brightness < 100:
+                    frame = frame.point(self._lut(brightness))
+                self._frame = frame.tobytes()
+                self._pending = None
             return self._seq, self._frame
 
     async def wait_for_frame(self, after_seq: int, timeout: float = 5.0) -> tuple[int, bytes]:

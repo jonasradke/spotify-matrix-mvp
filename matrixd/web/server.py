@@ -150,6 +150,11 @@ def create_app(
         return Response(_page("icon.svg"), media_type="image/svg+xml",
                         headers={"Cache-Control": "public, max-age=86400"})
 
+    @app.get("/manifest.webmanifest")
+    def manifest() -> Response:
+        return Response(_page("manifest.webmanifest"), media_type="application/manifest+json",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
     @app.get("/health")
     def health() -> dict:
         return {"ok": True, "screen": compositor.current_key if compositor else None,
