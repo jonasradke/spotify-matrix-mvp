@@ -38,18 +38,21 @@ def start_migration():
     if run(["systemctl", "is-active", "--quiet", "matrixd-migrate.service"]).returncode == 0:
         log("migration already running")
         return
+    commit = run(["git", "-c", "safe.directory=*", "-C", OLD, "rev-parse", "HEAD"]).stdout.strip()
     try:
         with open(ATTEMPTS) as f:
             state = json.load(f)
     except (OSError, ValueError):
-        state = {"count": 0, "last": 0}
+        state = {"count": 0, "last": 0, "commit": ""}
+    if state.get("commit") != commit:  # new code arrived (e.g. a fix): try again right away
+        state = {"count": 0, "last": 0, "commit": commit}
     if state["count"] >= MAX_ATTEMPTS:
         log("migration failed %d times, not trying again (see /var/log/matrixd-migrate.log)" % state["count"])
         return
     if state["count"] and time.time() - state["last"] < RETRY_AFTER:
         log("last migration attempt failed recently, retrying later")
         return
-    state = {"count": state["count"] + 1, "last": time.time()}
+    state = {"count": state["count"] + 1, "last": time.time(), "commit": commit}
     with open(ATTEMPTS, "w") as f:
         json.dump(state, f)
     script = os.path.join(OLD, "deploy", "migrate-legacy.sh")
