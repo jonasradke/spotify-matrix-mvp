@@ -1,7 +1,9 @@
 """Web UI login: one password (scrypt hash), HMAC-signed session cookies, login rate limit.
 
-The password is set over SSH with ``python -m matrixd passwd`` — never through the
-web UI — so nobody on the network can claim an unconfigured panel.
+First setup: while no password exists, the panel itself shows a 6-digit pairing
+code. Only someone who can see the panel can enter it in the web UI and choose the
+password, so nobody else on the network can claim a new panel. The code changes
+after 5 wrong tries. ``python -m matrixd passwd`` (SSH) still works as a fallback.
 Changing the password invalidates all existing sessions.
 """
 
@@ -117,3 +119,27 @@ class LoginLimiter:
 
     def succeeded(self, client: str) -> None:
         self._fails.pop(client, None)
+
+
+class Pairing:
+    """The one-time code shown on the panel until a password is set."""
+
+    MAX_TRIES = 5
+
+    def __init__(self):
+        self.code = self._new()
+        self._tries = 0
+
+    @staticmethod
+    def _new() -> str:
+        return f"{secrets.randbelow(1_000_000):06d}"
+
+    def check(self, code: str) -> bool:
+        ok = hmac.compare_digest(str(code).strip().replace(" ", ""), self.code)
+        if ok:
+            self.code, self._tries = self._new(), 0  # single use
+        else:
+            self._tries += 1
+            if self._tries >= self.MAX_TRIES:
+                self.code, self._tries = self._new(), 0
+        return ok

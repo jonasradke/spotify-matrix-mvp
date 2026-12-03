@@ -3,6 +3,7 @@ from .clock import ClockDateScreen, ClockScreen
 from .message import MessageScreen
 from .now_playing import NowPlayingScreen
 from .off import OffScreen
+from .system import SetupScreen, UpdatingScreen
 
 
 def default_screens() -> dict[str, Screen]:
@@ -12,6 +13,8 @@ def default_screens() -> dict[str, Screen]:
         "clock_date": ClockDateScreen(),
         "message": MessageScreen(),
         "now_playing": NowPlayingScreen(),
+        "setup": SetupScreen(),
+        "updating": UpdatingScreen(),
     }
 
 

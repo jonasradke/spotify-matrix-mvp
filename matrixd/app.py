@@ -12,16 +12,18 @@ from pathlib import Path
 import httpx
 import uvicorn
 
-from .auth import Auth
+from .auth import Auth, Pairing
+from .credentials import SecretStore
 from .config import SettingsStore
 from .display.compositor import Compositor
 from .display.driver import EmulatorDriver
 from .display.tee import TeeDriver
-from .envfile import first_env, load_env
 from .screens import default_screens
 from .sources.art import ArtCache
 from .sources.spotify import SpotifyClient, SpotifySource, TokenStore
+from .mqtt import MqttSupervisor
 from .state import AppState
+from .updater import Updater
 from .web.server import create_app, create_redirect_app
 
 log = logging.getLogger("matrixd")
@@ -52,11 +54,34 @@ def bind(host: str, port: int) -> socket.socket:
     return sock
 
 
+def web_host() -> str:
+    return f"{socket.gethostname().lower()}.local"
+
+
+async def watch_system(state: AppState, auth: Auth, pairing: Pairing, updater: Updater,
+                       running_file: Path, stop: asyncio.Event) -> None:
+    """Keeps the panel's system screens in step with files other processes change:
+    a password set over SSH ends pairing; the root update job marks 'update running'."""
+    while not stop.is_set():
+        if state.pairing_code is not None:
+            auth.reload()
+            code = None if auth.configured else pairing.code
+            if code and code != state.pairing_code:
+                log.info("new pairing code: %s", code)
+            state.pairing_code = code
+        state.updating = running_file.exists() or updater.pending()
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=1.0)
+        except asyncio.TimeoutError:
+            pass
+
+
 async def run(opts: Options) -> None:
-    load_env(opts.data_dir / ".env")
     store = SettingsStore(opts.data_dir / "settings.json")
     store.save()  # write defaults / normalised values on first start
+    credentials = SecretStore(opts.data_dir / "secrets.json", env_file=opts.data_dir / ".env")
     state = AppState()
+    host = web_host()
 
     https = bool(opts.https_port and opts.certfile and opts.keyfile)
     # Bind every port while we still may be root: the matrix library drops privileges.
@@ -78,32 +103,48 @@ async def run(opts: Options) -> None:
     compositor = Compositor(driver, store, state, default_screens(), fps=opts.fps)
 
     http = httpx.AsyncClient(timeout=httpx.Timeout(10, connect=5), headers={"User-Agent": "matrixd"})
-    spotify = SpotifyClient(
-        client_id=first_env("SPOTIFY_CLIENT_ID", "SPOTIPY_CLIENT_ID"),
-        client_secret=first_env("SPOTIFY_CLIENT_SECRET", "SPOTIPY_CLIENT_SECRET"),
-        redirect_uri=first_env("SPOTIFY_REDIRECT_URI", "SPOTIPY_REDIRECT_URI", default="https://matrix.local/callback"),
-        tokens=TokenStore(opts.data_dir / "spotify_token.json"),
-        http=http,
-    )
-    if not spotify.configured:
-        log.warning("Spotify client ID/secret missing: put them in %s", opts.data_dir / ".env")
+
+    def redirect_uri() -> str:
+        return credentials.current.spotify_redirect_uri or f"https://{host}/callback"
+
+    c = credentials.current
+    spotify = SpotifyClient(c.spotify_client_id, c.spotify_client_secret, redirect_uri(),
+                            tokens=TokenStore(opts.data_dir / "spotify_token.json"), http=http)
     spotify_source = SpotifySource(spotify, state, ArtCache(http, (preview.width, preview.height)))
+
+    def on_credentials(old, new) -> None:
+        spotify.client_id, spotify.client_secret = new.spotify_client_id, new.spotify_client_secret
+        spotify.redirect_uri = redirect_uri()
+        if (old.spotify_client_id, old.spotify_client_secret) != (new.spotify_client_id, new.spotify_client_secret):
+            spotify.logout()  # a token belongs to the app it was issued for
+        spotify_source.wake()
+
+    credentials.on_change(on_credentials)
+    mqtt = MqttSupervisor(credentials, store, state, compositor, web_url=f"https://{host}")
+    updater = Updater(opts.data_dir, http, branch=lambda: store.current.system.branch)
 
     loop = asyncio.get_running_loop()
     servers: list[tuple[uvicorn.Server, socket.socket]] = []
 
+    stopping = asyncio.Event()
+
     def shutdown() -> None:
         log.info("shutting down")
+        stopping.set()
         compositor.stop()
         spotify_source.stop()
+        mqtt.stop()
         for srv, _ in servers:
             srv.should_exit = True
 
     auth = Auth(opts.data_dir / "auth.json")
+    pairing = Pairing()
     if not auth.configured:
-        log.warning("no web password set: run `python -m matrixd passwd --data-dir %s`", opts.data_dir)
+        state.pairing_code = pairing.code
+        log.warning("no web password yet: open https://%s and enter the code shown on the panel (%s)", host, pairing.code)
     app = create_app(store, state, preview, compositor, spotify, spotify_source, auth=auth,
-                     on_restart=shutdown)  # systemd (Restart=always) starts us again
+                     on_restart=shutdown,  # systemd (Restart=always) starts us again
+                     pairing=pairing, credentials=credentials, mqtt=mqtt, updater=updater, web_host=host)
 
     def server(asgi, sock, **ssl) -> None:
         srv = uvicorn.Server(uvicorn.Config(asgi, log_level="warning", proxy_headers=False, **ssl))
@@ -127,7 +168,8 @@ async def run(opts: Options) -> None:
     log.info("matrixd running: %s, %s", "emulator" if opts.emulator else "hardware",
              f"https://{opts.host}:{opts.https_port}" if https else f"http://{opts.host}:{opts.port}")
     try:
-        await asyncio.gather(compositor.run(), spotify_source.run(),
+        await asyncio.gather(compositor.run(), spotify_source.run(), mqtt.run(),
+                             watch_system(state, auth, pairing, updater, opts.data_dir / "update-running", stopping),
                              *(srv.serve(sockets=[sock]) for srv, sock in servers))
     finally:
         await http.aclose()

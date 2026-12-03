@@ -1,0 +1,10 @@
+[Unit]
+Description=matrixd update from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Runs from a copy: the script replaces the checkout it lives in.
+ExecStart=/bin/sh -c 'cp /opt/matrixd/app/deploy/update.sh /run/matrixd-update.sh && exec /bin/bash /run/matrixd-update.sh'
+TimeoutStartSec=3600

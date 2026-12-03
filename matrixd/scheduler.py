@@ -1,6 +1,7 @@
 """Decides which screen is on the panel right now. Pure function, easy to test.
 
-Priority: message > now playing > idle screen (unless quiet hours) > off.
+Priority: updating > pairing code > message > forced mode > now playing >
+idle screen (unless quiet hours) > off.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from datetime import datetime
 from .config import Settings
 from .state import AppState
 
-SCREEN_KEYS = ("message", "now_playing", "clock", "clock_date", "off")
+SCREEN_KEYS = ("updating", "setup", "message", "now_playing", "clock", "clock_date", "off")
 PAUSE_GRACE_S = 5.0
 
 
@@ -29,6 +30,10 @@ def in_quiet_hours(start: str, end: str, now: datetime) -> bool:
 
 
 def choose_screen(settings: Settings, state: AppState, now: datetime, monotonic: float) -> str:
+    if state.updating:
+        return "updating"
+    if state.pairing_code:
+        return "setup"
     if state.message and state.message.until > monotonic:
         return "message"
     if state.force_mode in ("clock", "clock_date", "off"):

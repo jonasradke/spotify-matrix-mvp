@@ -2,204 +2,411 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0e0e10">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0d">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Matrix</title>
 <style>
-  :root { --bg:#0e0e10; --card:#18181b; --line:#2a2a2e; --text:#f2f2f2; --muted:#a1a1aa; --accent:#1ed760; --danger:#f87171; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { max-width:1100px; margin:0 auto; padding:18px 20px 0; display:flex; align-items:center; gap:12px; }
-  header h1 { font-size:20px; margin:0; letter-spacing:-.01em; display:flex; align-items:center; gap:10px; }
-  header h1 img { width:26px; height:26px; }
-  header .spacer { flex:1; }
-  main { max-width:1100px; margin:0 auto; padding:18px 20px 48px; display:grid; gap:18px; grid-template-columns:minmax(0,1fr) 360px; align-items:start; }
-  @media (max-width: 860px) { main { grid-template-columns:1fr; } }
-  .col { display:grid; gap:18px; min-width:0; }
-  .panel { background:#000; border-radius:14px; padding:14px; border:1px solid var(--line); }
-  canvas { width:100%; aspect-ratio:1; display:block; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; display:grid; gap:14px; }
-  h2 { font-size:14px; margin:0; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; }
-  label { display:grid; gap:6px; font-size:13px; color:var(--muted); }
-  label.check { display:flex; gap:10px; align-items:center; color:var(--text); font-size:14px; }
-  select, input[type=text], input[type=number], input[type=time] { background:#0f0f11; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; width:100%; color-scheme:dark; }
-  input[type=range] { width:100%; accent-color:var(--accent); }
-  input[type=checkbox] { width:18px; height:18px; accent-color:var(--accent); margin:0; }
-  input[type=color] { width:100%; height:36px; border:1px solid var(--line); border-radius:8px; background:#0f0f11; padding:2px; }
-  button, .btn { background:var(--accent); color:#000; border:0; border-radius:8px; padding:9px 12px; font:600 14px system-ui, sans-serif; cursor:pointer; text-decoration:none; text-align:center; display:inline-block; }
-  button.ghost, .btn.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
-  button.danger { background:transparent; color:var(--danger); border:1px solid #4b2626; }
+  :root {
+    --bg:#0b0b0d; --card:#151518; --card2:#1c1c20; --line:#26262b; --text:#f4f4f5; --muted:#a1a1aa; --faint:#71717a;
+    --accent:#1ed760; --accent-ink:#04170b; --warn:#fbbf24; --danger:#f87171; --radius:16px;
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color:var(--accent); }
+  [hidden] { display:none !important; }
+
+  /* layout */
+  header { position:sticky; top:0; z-index:5; background:rgba(11,11,13,.86); backdrop-filter:blur(12px); border-bottom:1px solid var(--line); }
+  .bar { max-width:1080px; margin:0 auto; padding:12px 20px; display:flex; align-items:center; gap:16px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; letter-spacing:-.01em; }
+  .brand img { width:28px; height:28px; }
+  nav.tabs { display:flex; gap:4px; margin-left:auto; }
+  nav.tabs button { background:none; border:0; color:var(--muted); font:600 14px system-ui, sans-serif; padding:8px 12px; border-radius:10px; cursor:pointer; position:relative; }
+  nav.tabs button[aria-selected=true] { color:var(--text); background:var(--card2); }
+  nav.tabs .badge { position:absolute; top:5px; right:4px; width:7px; height:7px; border-radius:50%; background:var(--warn); }
+  main { max-width:1080px; margin:0 auto; padding:20px 20px 96px; }
+  .view { display:grid; gap:18px; }
+  .grid2 { display:grid; gap:18px; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start; }
+  .stack { display:grid; gap:18px; min-width:0; }
+  @media (max-width: 860px) {
+    .grid2 { grid-template-columns:1fr; }
+    header { backdrop-filter:none; background:var(--bg); }  /* a blurred header would trap the fixed tab bar */
+    nav.tabs { position:fixed; left:0; right:0; bottom:0; margin:0; justify-content:space-around; background:rgba(11,11,13,.94); backdrop-filter:blur(12px);
+               border-top:1px solid var(--line); padding:6px 6px calc(6px + env(safe-area-inset-bottom)); }
+    nav.tabs button { flex:1; padding:10px 4px; font-size:13px; }
+  }
+
+  /* cards & controls */
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:18px; display:grid; gap:16px; }
+  .card h2 { font-size:16px; margin:0; display:flex; align-items:center; gap:10px; }
+  .card h2 .pill { margin-left:auto; }
+  .sub { color:var(--muted); font-size:13.5px; margin:0; }
+  .row { display:flex; gap:10px; align-items:center; }
+  .row > .grow { flex:1; min-width:0; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  label.field { display:grid; gap:6px; font-size:13px; color:var(--muted); }
+  input[type=text], input[type=password], input[type=number], input[type=time], select {
+    background:#0d0d10; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; width:100%; color-scheme:dark; }
+  input:focus, select:focus { outline:2px solid var(--accent); outline-offset:-1px; border-color:transparent; }
+  input[type=color] { -webkit-appearance:none; appearance:none; width:44px; height:36px; border:1px solid var(--line); border-radius:10px; background:#0d0d10; padding:3px; cursor:pointer; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding:0; } input[type=color]::-webkit-color-swatch { border:0; border-radius:7px; }
+  input[type=range] { width:100%; accent-color:var(--accent); height:28px; }
+  button, .btn { background:var(--accent); color:var(--accent-ink); border:0; border-radius:10px; padding:10px 16px; font:650 14px system-ui, sans-serif;
+                 cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
+  button.secondary, .btn.secondary { background:var(--card2); color:var(--text); border:1px solid var(--line); }
+  button.danger { background:transparent; color:var(--danger); border:1px solid #4a2020; }
   button:disabled { opacity:.45; cursor:default; }
-  .row { display:flex; gap:8px; }
-  .row > * { flex:1; min-width:0; }
-  .status { font-size:12px; color:var(--muted); display:flex; gap:8px; align-items:center; margin:8px 2px 0; }
-  .dot { width:8px; height:8px; border-radius:50%; background:#71717a; flex:none; }
-  .dot.on { background:var(--accent); }
-  .np { display:grid; grid-template-columns:88px minmax(0,1fr); gap:14px; align-items:center; }
-  .np img, .np .noart { width:88px; height:88px; border-radius:8px; object-fit:cover; background:#0f0f11; border:1px solid var(--line); }
-  .np .title { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .np .artist { color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .bar { height:4px; background:#2a2a2e; border-radius:2px; overflow:hidden; margin-top:10px; }
-  .bar i { display:block; height:100%; width:0; background:var(--accent); }
-  .times { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px; font-variant-numeric:tabular-nums; }
-  .controls { display:flex; gap:8px; }
-  .controls button { flex:1; font-size:18px; padding:6px; }
-  .hint { font-size:12px; color:var(--muted); margin:0; }
-  code { background:#0f0f11; border:1px solid var(--line); border-radius:6px; padding:1px 5px; font-size:12px; }
-  details summary { cursor:pointer; color:var(--muted); font-size:13px; }
-  details[open] summary { margin-bottom:12px; }
-  details .grid { display:grid; gap:12px; grid-template-columns:1fr 1fr; }
-  #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#27272a; border:1px solid var(--line); padding:10px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; }
-  #toast.show { opacity:1; }
+  .pill { font-size:12px; font-weight:600; padding:3px 10px; border-radius:99px; background:var(--card2); color:var(--muted); border:1px solid var(--line); white-space:nowrap; }
+  .pill.ok { color:var(--accent); border-color:#1e4d2e; background:#0f2417; }
+  .pill.warn { color:var(--warn); border-color:#4d3d12; background:#241d0a; }
+  .pill.err { color:var(--danger); border-color:#4a2020; background:#241010; }
+
+  /* switch */
+  .switch { display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; }
+  .switch input { appearance:none; -webkit-appearance:none; width:44px; height:26px; border-radius:99px; background:#3f3f46; position:relative; flex:none; cursor:pointer; transition:background .15s; margin:0; }
+  .switch input::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; transition:transform .15s; }
+  .switch input:checked { background:var(--accent); }
+  .switch input:checked::after { transform:translateX(18px); }
+
+  /* segmented */
+  .seg { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; background:#0d0d10; border:1px solid var(--line); border-radius:12px; padding:3px; gap:3px; }
+  .seg button { background:transparent; color:var(--muted); border-radius:9px; padding:8px 6px; font-weight:600; }
+  .seg button[aria-pressed=true] { background:var(--card2); color:var(--text); box-shadow:0 1px 0 rgba(255,255,255,.04) inset; }
+
+  /* preview */
+  .panel { background:#000; border-radius:var(--radius); padding:12px; border:1px solid var(--line); }
+  canvas { width:100%; aspect-ratio:1; display:block; }
+  .live { display:flex; gap:8px; align-items:center; font-size:12.5px; color:var(--muted); margin:10px 4px 0; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#52525b; flex:none; }
+  .dot.on { background:var(--accent); box-shadow:0 0 0 3px rgba(30,215,96,.15); }
+
+  /* now playing */
+  .np { display:grid; grid-template-columns:96px minmax(0,1fr); gap:16px; align-items:center; }
+  .cover { width:96px; height:96px; border-radius:12px; object-fit:cover; background:#0d0d10; border:1px solid var(--line); display:grid; place-items:center; color:var(--faint); }
+  .title { font-weight:700; font-size:16.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .artist { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .progress { height:4px; background:#27272a; border-radius:2px; overflow:hidden; margin-top:12px; }
+  .progress i { display:block; height:100%; width:0; background:var(--accent); }
+  .times { display:flex; justify-content:space-between; font-size:11.5px; color:var(--faint); margin-top:5px; font-variant-numeric:tabular-nums; }
+  .controls { display:flex; justify-content:center; gap:14px; }
+  .controls button { width:48px; height:48px; border-radius:50%; padding:0; background:var(--card2); color:var(--text); border:1px solid var(--line); }
+  .controls button.main { width:56px; height:56px; background:var(--text); color:#000; border:0; }
+  .controls svg { width:22px; height:22px; fill:currentColor; }
+  .empty { text-align:center; display:grid; gap:12px; justify-items:center; padding:8px 0; }
+
+  /* setup steps */
+  .steps { display:grid; gap:12px; counter-reset:step; margin:0; padding:0; list-style:none; }
+  .steps li { display:grid; grid-template-columns:28px minmax(0,1fr); gap:12px; align-items:start; }
+  .steps li::before { counter-increment:step; content:counter(step); width:28px; height:28px; border-radius:50%; background:var(--card2); border:1px solid var(--line);
+                      display:grid; place-items:center; font-weight:700; font-size:13px; color:var(--muted); }
+  .steps li > div { padding-top:3px; min-width:0; }
+  .steps label.field, .steps .row { margin-top:10px; }
+  .steps .copy { margin:10px 0; }
+  .copy { display:flex; gap:8px; }
+  .copy button { flex:none; }
+  .copy code { flex:1; min-width:0; background:#0d0d10; border:1px solid var(--line); border-radius:10px; padding:9px 12px; font:13px ui-monospace, Consolas, monospace; overflow-x:auto; white-space:nowrap; }
+  .banner { display:flex; gap:14px; align-items:center; background:linear-gradient(135deg, #10291a, #151518 70%); border:1px solid #1e4d2e; border-radius:var(--radius); padding:16px 18px; }
+  .banner .grow { display:grid; gap:2px; }
+  .changes { margin:0; padding-left:18px; color:var(--muted); font-size:13.5px; display:grid; gap:3px; }
+  details > summary { cursor:pointer; color:var(--muted); font-size:13.5px; list-style:none; }
+  details > summary::before { content:"▸ "; } details[open] > summary::before { content:"▾ "; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; font-size:13.5px; } .kv dt { color:var(--muted); } .kv dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+
+  #toast { position:fixed; left:50%; bottom:calc(88px + env(safe-area-inset-bottom)); transform:translate(-50%, 10px); background:#27272a; border:1px solid var(--line); padding:11px 18px;
+           border-radius:12px; font-size:14px; opacity:0; transition:opacity .2s, transform .2s; pointer-events:none; max-width:90vw; z-index:20; }
+  #toast.show { opacity:1; transform:translate(-50%, 0); }
   #toast.err { border-color:#7f1d1d; color:#fecaca; }
+  @media (min-width: 861px) { #toast { bottom:28px; } }
 </style>
 </head>
 <body>
 <header>
-  <h1><img src="/icon.svg" alt="">Matrix</h1>
-  <span class="spacer"></span>
-  <form method="post" action="/logout"><button class="ghost" type="submit">Abmelden</button></form>
+  <div class="bar">
+    <div class="brand"><img src="/icon.svg" alt="">Matrix</div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="start" aria-selected="true">Start</button>
+      <button role="tab" data-tab="display">Anzeige</button>
+      <button role="tab" data-tab="setup">Einrichtung<span class="badge" id="setupBadge" hidden></span></button>
+      <button role="tab" data-tab="system">System<span class="badge" id="systemBadge" hidden></span></button>
+    </nav>
+  </div>
 </header>
+
 <main>
-  <div class="col">
-    <section>
-      <div class="panel"><canvas id="c" width="768" height="768" aria-label="Live-Vorschau der Matrix"></canvas></div>
-      <p class="status"><span class="dot" id="dot"></span><span id="conn">Verbinde…</span> · Bildschirm: <b id="screen">–</b> · <span id="ver"></span></p>
-    </section>
-
-    <section class="card">
-      <h2>Jetzt läuft</h2>
-      <div class="np">
-        <img id="art" alt="" hidden><div id="noart" class="noart"></div>
-        <div style="min-width:0">
-          <div class="title" id="track">Nichts wird abgespielt</div>
-          <div class="artist" id="artist">&nbsp;</div>
-          <div class="bar"><i id="prog"></i></div>
-          <div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+  <!-- ============================== START ============================== -->
+  <section class="view" data-view="start">
+    <div class="banner" id="setupBanner" hidden>
+      <div class="grow"><b>Fast fertig</b><span class="sub" id="setupBannerText">Verbinde Spotify, damit die Matrix zeigt, was du hörst.</span></div>
+      <button data-goto="setup">Weiter</button>
+    </div>
+    <div class="grid2">
+      <div class="stack">
+        <div>
+          <div class="panel"><canvas id="c" width="768" height="768" aria-label="Live-Vorschau der Matrix"></canvas></div>
+          <div class="live"><span class="dot" id="liveDot"></span><span id="liveText">Verbinde…</span><span>·</span><span id="screenName">–</span></div>
         </div>
       </div>
-      <div class="controls">
-        <button class="ghost" data-cmd="previous" title="Zurück" aria-label="Zurück">⏮</button>
-        <button class="ghost" id="playpause" title="Wiedergabe/Pause" aria-label="Wiedergabe/Pause">⏯</button>
-        <button class="ghost" data-cmd="next" title="Weiter" aria-label="Weiter">⏭</button>
-      </div>
-      <p class="status" style="margin:0"><span class="dot" id="spdot"></span><span id="spstatus">Spotify: –</span></p>
-      <div class="row" id="spactions"></div>
-    </section>
-  </div>
+      <div class="stack">
+        <div class="card" id="npCard">
+          <div class="np" id="npFilled" hidden>
+            <img class="cover" id="cover" alt="">
+            <div style="min-width:0">
+              <div class="title" id="track"></div>
+              <div class="artist" id="artist"></div>
+              <div class="progress"><i id="prog"></i></div>
+              <div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+            </div>
+          </div>
+          <div class="controls" id="npControls" hidden>
+            <button data-cmd="previous" aria-label="Zurück"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+            <button class="main" id="playpause" aria-label="Wiedergabe/Pause"><svg viewBox="0 0 24 24" id="ppIcon"><path d="M8 5v14l11-7z"/></svg></button>
+            <button data-cmd="next" aria-label="Weiter"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+          </div>
+          <div class="empty" id="npEmpty">
+            <div class="cover" style="width:72px;height:72px"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
+            <div><b id="npEmptyTitle">Gerade läuft nichts</b><p class="sub" id="npEmptyText">Spiel etwas auf Spotify ab – die Matrix zeigt dann das Cover.</p></div>
+            <button id="npEmptyAction" data-goto="setup" hidden>Spotify verbinden</button>
+          </div>
+        </div>
 
-  <div class="col">
-    <section class="card">
-      <h2>Anzeige</h2>
-      <label>Modus
-        <select id="mode">
-          <option value="">Automatisch</option>
-          <option value="clock">Immer Uhr</option>
-          <option value="clock_date">Immer Uhr + Datum</option>
-          <option value="off">Aus</option>
-        </select>
-      </label>
-      <label><span>Helligkeit: <span id="briv"></span> %</span><input id="bri" type="range" min="1" max="100"></label>
-      <label class="check"><input type="checkbox" id="showprog"> Fortschrittsbalken anzeigen</label>
-      <label class="check"><input type="checkbox" id="useaccent"> Farbe aus dem Albumcover nehmen</label>
-      <label>Farbe des Fortschrittsbalkens <input id="progcolor" type="color"></label>
-    </section>
+        <div class="card">
+          <h2>Anzeige</h2>
+          <div class="seg" id="modeSeg">
+            <button data-mode="">Automatisch</button><button data-mode="clock">Uhr</button><button data-mode="clock_date">Datum</button><button data-mode="off">Aus</button>
+          </div>
+          <div class="row">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#a1a1aa" aria-hidden="true"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5 2 3h-4zm0 20-2-3h4zM2 12l3-2v4zm20 0-3 2v-4z"/></svg>
+            <input class="grow" id="bri" type="range" min="1" max="100" aria-label="Helligkeit">
+            <span id="briVal" style="width:42px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums"></span>
+          </div>
+        </div>
 
-    <section class="card">
-      <h2>Ohne Musik</h2>
-      <label>Anzeige
-        <select id="idle">
-          <option value="clock">Uhr</option>
-          <option value="clock_date">Uhr + Datum</option>
-          <option value="off">Aus (schwarz)</option>
-        </select>
-      </label>
-      <label>Textfarbe <input id="idlecolor" type="color"></label>
-      <div class="row">
-        <label>Ruhezeit von <input id="qstart" type="time"></label>
-        <label>bis <input id="qend" type="time"></label>
-      </div>
-      <p class="hint">In der Ruhezeit bleibt die Matrix ohne Musik dunkel. Gleiche Zeiten = keine Ruhezeit.</p>
-    </section>
-
-    <section class="card">
-      <h2>Nachricht</h2>
-      <label>Text <input id="msg" type="text" maxlength="280" placeholder="z. B. Essen ist fertig!"></label>
-      <div class="row">
-        <label>Farbe <input id="msgcolor" type="color" value="#ffffff"></label>
-        <label>Sekunden <input id="secs" type="number" min="1" max="3600" value="10"></label>
-      </div>
-      <div class="row">
-        <button id="send">Anzeigen</button>
-        <button id="clear" class="ghost">Entfernen</button>
-      </div>
-      <p class="hint" id="curmsg" hidden></p>
-    </section>
-
-    <section class="card">
-      <h2>System</h2>
-      <details>
-        <summary>Matrix-Hardware (erweitert)</summary>
-        <div class="grid">
-          <label>Zeilen je Panel <input id="m_rows" type="number" min="8" max="128"></label>
-          <label>Spalten je Panel <input id="m_cols" type="number" min="8" max="128"></label>
-          <label>Panels in Reihe <input id="m_chain_length" type="number" min="1" max="8"></label>
-          <label>Parallele Ketten <input id="m_parallel" type="number" min="1" max="3"></label>
-          <label>Hardware-Belegung
-            <select id="m_hardware_mapping">
-              <option value="regular">regular</option>
-              <option value="adafruit-hat">adafruit-hat</option>
-              <option value="adafruit-hat-pwm">adafruit-hat-pwm</option>
-              <option value="regular-pi1">regular-pi1</option>
+        <div class="card">
+          <h2>Nachricht senden</h2>
+          <div class="row">
+            <input class="grow" id="msg" type="text" maxlength="280" placeholder="z. B. Essen ist fertig!" aria-label="Nachricht">
+            <input type="color" id="msgColor" value="#ffffff" aria-label="Farbe">
+          </div>
+          <div class="row">
+            <select id="msgSecs" style="width:auto" aria-label="Dauer">
+              <option value="10">10 Sekunden</option><option value="30">30 Sekunden</option><option value="60">1 Minute</option><option value="300">5 Minuten</option><option value="1800">30 Minuten</option>
             </select>
-          </label>
-          <label>GPIO-Verzögerung <input id="m_gpio_slowdown" type="number" min="0" max="5"></label>
-          <label>PWM-Bits <input id="m_pwm_bits" type="number" min="1" max="11"></label>
-          <label>PWM-LSB (ns) <input id="m_pwm_lsb_nanoseconds" type="number" min="50" max="3000"></label>
-          <label>Max. Bildrate (Hz, 0 = aus) <input id="m_limit_refresh_rate_hz" type="number" min="0" max="1000"></label>
-          <label class="check" style="align-self:end"><input type="checkbox" id="m_parallel_reversed"> Ketten tauschen</label>
+            <span class="grow"></span>
+            <button class="secondary" id="msgClear" hidden>Entfernen</button>
+            <button id="msgSend">Anzeigen</button>
+          </div>
         </div>
-        <p class="hint">Falsche Werte zeigen nur Streifen oder Rauschen an, beschädigen aber nichts.</p>
-        <button id="msave" style="width:100%">Speichern und Dienst neu starten</button>
-      </details>
-      <div class="row">
-        <button class="ghost" data-sys="restart">Dienst neu starten</button>
       </div>
-      <div class="row">
-        <button class="danger" data-sys="reboot">Pi neu starten</button>
-        <button class="danger" data-sys="poweroff">Herunterfahren</button>
+    </div>
+  </section>
+
+  <!-- ============================== DISPLAY ============================== -->
+  <section class="view" data-view="display" hidden>
+    <div class="grid2">
+      <div class="card">
+        <h2>Wenn Musik läuft</h2>
+        <label class="switch">Fortschrittsbalken anzeigen <input type="checkbox" id="showProg"></label>
+        <label class="switch">Farbe passend zum Cover <input type="checkbox" id="useAccent"></label>
+        <div class="row" id="progColorRow"><span class="grow sub">Farbe des Balkens</span><input type="color" id="progColor" aria-label="Farbe des Balkens"></div>
       </div>
-    </section>
-  </div>
+      <div class="card">
+        <h2>Wenn keine Musik läuft</h2>
+        <div class="seg" id="idleSeg"><button data-idle="clock">Uhr</button><button data-idle="clock_date">Uhr + Datum</button><button data-idle="off">Aus</button></div>
+        <div class="row"><span class="grow sub">Farbe der Uhr</span><input type="color" id="idleColor" aria-label="Farbe der Uhr"></div>
+        <label class="switch">Nachtruhe (Matrix bleibt dunkel) <input type="checkbox" id="quietOn"></label>
+        <div class="two" id="quietTimes">
+          <label class="field">Von <input type="time" id="qStart"></label>
+          <label class="field">Bis <input type="time" id="qEnd"></label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== SETUP ============================== -->
+  <section class="view" data-view="setup" hidden>
+    <div class="banner" id="hostHint" hidden>
+      <div class="grow"><b>Andere Adresse verwenden</b><span class="sub">Spotify leitet nach der Anmeldung zu <b id="hostHintName"></b> zurück. Öffne die Seite über diese Adresse.</span></div>
+      <a class="btn" id="hostHintLink">Öffnen</a>
+    </div>
+
+    <div class="card" id="spotifyCard">
+      <h2><svg width="22" height="22" viewBox="0 0 24 24" fill="#1ed760" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.6.6 0 0 1-.9.2c-2.4-1.5-5.4-1.8-9-1a.6.6 0 1 1-.3-1.2c3.9-.9 7.3-.5 10 1.1.3.2.4.6.2.9zm1.2-2.7a.8.8 0 0 1-1 .3c-2.7-1.7-6.9-2.2-10.2-1.2a.8.8 0 0 1-.4-1.5c3.7-1.1 8.4-.6 11.4 1.3.3.2.4.7.2 1.1zm.1-2.8C14.6 9 9.2 8.8 6.1 9.7a.9.9 0 1 1-.5-1.8c3.6-1.1 9.5-.9 13.3 1.4a.9.9 0 0 1-1 1.6z"/></svg>
+        Spotify <span class="pill" id="spPill">–</span></h2>
+
+      <div id="spLinked" hidden>
+        <div class="row"><p class="sub grow">Die Matrix zeigt jetzt automatisch das Cover von dem, was du auf Spotify hörst.</p></div>
+        <div class="row"><span class="grow"></span><button class="secondary" id="spRelink">Anderes Konto</button><button class="danger" id="spUnlink">Trennen</button></div>
+      </div>
+
+      <div id="spConnect" hidden>
+        <p class="sub">Die Zugangsdaten sind gespeichert. Melde dich jetzt mit deinem Spotify-Konto an.</p>
+        <div class="row"><a class="btn" href="/spotify/login" id="spLoginBtn">Mit Spotify anmelden</a><span class="grow"></span><button class="secondary" id="spEditKeys">Zugangsdaten ändern</button></div>
+      </div>
+
+      <div id="spKeys" hidden>
+        <p class="sub">Spotify verlangt dafür einmalig eine eigene kleine „App“ – das dauert zwei Minuten und ist kostenlos.</p>
+        <ol class="steps">
+          <li><div>Öffne das <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Developer Dashboard</a>, melde dich an und klicke auf <b>Create app</b>.</div></li>
+          <li><div>Name und Beschreibung sind egal (z. B. „Matrix“). Trage bei <b>Redirect URIs</b> genau diese Adresse ein:
+            <div class="copy"><code id="redirectUri"></code><button class="secondary" data-copy="redirectUri">Kopieren</button></div>
+            Wähle bei den APIs <b>Web API</b> aus und speichere.</div></li>
+          <li><div>Öffne die App, gehe auf <b>Settings</b> und kopiere <b>Client ID</b> und <b>Client secret</b> hierher:
+            <label class="field">Client ID <input type="text" id="spId" autocomplete="off" spellcheck="false" placeholder="32 Zeichen"></label>
+            <label class="field">Client secret <input type="password" id="spSecret" autocomplete="off" spellcheck="false" placeholder="32 Zeichen"></label>
+          </div></li>
+          <li><div>Speichern und mit deinem Spotify-Konto anmelden.
+            <div class="row"><button id="spSave">Speichern und anmelden</button><button class="secondary" id="spCancel" hidden>Abbrechen</button></div></div></li>
+        </ol>
+        <details><summary>Ich nutze diese Matrix über eine andere Adresse</summary>
+          <label class="field" style="margin-top:10px">Redirect URI (nur ändern, wenn nötig)
+            <input type="text" id="spRedirect" placeholder="https://matrix.local/callback" spellcheck="false"></label>
+        </details>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>Panel <span class="pill" id="panelPill"></span></h2>
+        <label class="field">Bauart
+          <select id="preset">
+            <option value="single64">1 Panel 64×64 (Adafruit-HAT)</option>
+            <option value="quad128">4 Panels 128×128 (Matrix-Controller, 2 Ausgänge)</option>
+            <option value="custom">Eigene Einstellungen</option>
+          </select>
+        </label>
+        <details id="advanced"><summary>Erweiterte Einstellungen</summary>
+          <div class="two" style="margin-top:12px">
+            <label class="field">Zeilen je Panel <input id="m_rows" type="number" min="8" max="128"></label>
+            <label class="field">Spalten je Panel <input id="m_cols" type="number" min="8" max="128"></label>
+            <label class="field">Panels je Kette <input id="m_chain_length" type="number" min="1" max="8"></label>
+            <label class="field">Ketten (parallel) <input id="m_parallel" type="number" min="1" max="3"></label>
+            <label class="field">Belegung
+              <select id="m_hardware_mapping"><option>regular</option><option>adafruit-hat</option><option>adafruit-hat-pwm</option><option>regular-pi1</option></select></label>
+            <label class="field">GPIO-Verzögerung <input id="m_gpio_slowdown" type="number" min="0" max="5"></label>
+            <label class="field">PWM-Bits <input id="m_pwm_bits" type="number" min="1" max="11"></label>
+            <label class="field">PWM-LSB (ns) <input id="m_pwm_lsb_nanoseconds" type="number" min="50" max="3000"></label>
+            <label class="field">Max. Bildrate (0 = aus) <input id="m_limit_refresh_rate_hz" type="number" min="0" max="1000"></label>
+            <label class="switch" style="align-self:end">Ketten tauschen <input type="checkbox" id="m_parallel_reversed"></label>
+          </div>
+          <p class="sub" style="margin-top:10px">Falsche Werte zeigen nur Streifen oder Rauschen – kaputt geht nichts.</p>
+        </details>
+        <div class="row"><span class="grow sub" id="panelDirty"></span><button id="panelSave">Übernehmen</button></div>
+      </div>
+
+      <div class="card">
+        <h2>Home Assistant <span class="pill" id="haPill">Aus</span></h2>
+        <label class="switch">Mit Home Assistant verbinden (MQTT) <input type="checkbox" id="haOn"></label>
+        <div id="haFields" class="stack" style="gap:12px">
+          <div class="two">
+            <label class="field">Server <input type="text" id="haHost" placeholder="homeassistant.local" spellcheck="false"></label>
+            <label class="field">Port <input type="number" id="haPort" min="1" max="65535" placeholder="1883"></label>
+            <label class="field">Benutzer <input type="text" id="haUser" autocomplete="off" spellcheck="false"></label>
+            <label class="field">Passwort <input type="password" id="haPass" autocomplete="new-password"></label>
+          </div>
+          <p class="sub">Tipp: Lege in Home Assistant unter <b>Einstellungen → Personen → Benutzer</b> einen eigenen Benutzer (z. B. „matrix“) an und trage ihn hier ein. Die Matrix erscheint danach automatisch als Gerät.</p>
+          <div class="row"><span class="grow"></span><button id="haSave">Speichern</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== SYSTEM ============================== -->
+  <section class="view" data-view="system" hidden>
+    <div class="grid2">
+      <div class="stack">
+        <div class="card">
+          <h2>Updates <span class="pill" id="upPill">–</span></h2>
+          <p class="sub" id="upText">Suche nach Updates…</p>
+          <ul class="changes" id="upChanges" hidden></ul>
+          <div class="row"><button class="secondary" id="upCheck">Nach Updates suchen</button><span class="grow"></span><button id="upInstall" hidden>Jetzt aktualisieren</button></div>
+          <label class="switch">Updates automatisch nachts installieren <input type="checkbox" id="autoUp"></label>
+          <details><summary>Update-Kanal</summary>
+            <label class="field" style="margin-top:10px">Branch auf GitHub <input type="text" id="branch" spellcheck="false" placeholder="main"></label>
+            <p class="sub" style="margin-top:6px">Nur zum Testen ändern. Standard ist <b>main</b>.</p>
+          </details>
+        </div>
+        <div class="card">
+          <h2>Passwort ändern</h2>
+          <label class="field">Aktuelles Passwort <input type="password" id="pwOld" autocomplete="current-password"></label>
+          <div class="two">
+            <label class="field">Neues Passwort <input type="password" id="pwNew" autocomplete="new-password" minlength="8"></label>
+            <label class="field">Wiederholen <input type="password" id="pwNew2" autocomplete="new-password" minlength="8"></label>
+          </div>
+          <p class="sub">Danach sind alle anderen Geräte abgemeldet.</p>
+          <div class="row"><span class="grow"></span><button id="pwSave">Passwort ändern</button></div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="card">
+          <h2>Info</h2>
+          <dl class="kv">
+            <dt>Adresse</dt><dd id="iHost">–</dd>
+            <dt>Größe</dt><dd id="iSize">–</dd>
+            <dt>Version</dt><dd id="iVer">–</dd>
+          </dl>
+        </div>
+        <div class="card">
+          <h2>Neu starten</h2>
+          <div class="row" style="flex-wrap:wrap">
+            <button class="secondary" data-sys="restart">Programm neu starten</button>
+            <button class="danger" data-sys="reboot">Pi neu starten</button>
+            <button class="danger" data-sys="poweroff">Ausschalten</button>
+          </div>
+        </div>
+        <form method="post" action="/logout" class="card" style="gap:10px">
+          <h2>Abmelden</h2>
+          <div class="row"><span class="grow sub">Auf diesem Gerät abmelden.</span><button class="secondary" type="submit">Abmelden</button></div>
+        </form>
+      </div>
+    </div>
+  </section>
 </main>
-<div id="toast" role="status"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
 <script>
 const $ = id => document.getElementById(id);
+const all = sel => document.querySelectorAll(sel);
 
-// --- toast & API -----------------------------------------------------------
+/* ---------- helpers ---------- */
 let toastTimer;
 function toast(text, err = false) {
   const t = $('toast'); t.textContent = text; t.className = 'show' + (err ? ' err' : '');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', 3500);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', 3800);
 }
 async function api(method, path, body) {
-  const r = await fetch(path, {
-    method, headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (r.status === 401) { location.href = '/login'; throw new Error('Nicht angemeldet'); }
+  const r = await fetch(path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                                body: body === undefined ? undefined : JSON.stringify(body) });
+  if (r.status === 401) { location.href = '/login'; throw new Error('401'); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const msg = typeof data.detail === 'string' ? data.detail : `Fehler ${r.status}`;
+    const d = data.detail;
+    const msg = typeof d === 'string' ? d : Array.isArray(d) ? 'Ungültige Eingabe' : `Fehler ${r.status}`;
     toast(msg, true); throw new Error(msg);
   }
   return data;
 }
-const patch = p => api('PATCH', '/api/settings', p).catch(() => {});
+const quiet = p => p.catch(() => {});
+const patch = p => quiet(api('PATCH', '/api/settings', p));
+const pill = (el, text, kind = '') => { el.textContent = text; el.className = 'pill' + (kind ? ' ' + kind : ''); };
+const setIfIdle = (el, v) => { if (document.activeElement !== el) el.value = v; };
+const fmt = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
-// --- live preview ----------------------------------------------------------
+/* ---------- tabs ---------- */
+function showTab(name) {
+  all('nav.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  all('[data-view]').forEach(v => v.hidden = v.dataset.view !== name);
+  if (location.hash !== '#' + name) history.replaceState(null, '', name === 'start' ? location.pathname : '#' + name);
+  if (name === 'setup') loadSetup();
+  if (name === 'system') loadUpdate();
+  window.scrollTo({ top: 0 });
+}
+all('nav.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) showTab(g.dataset.goto); });
+
+/* ---------- live preview ---------- */
 const canvas = $('c'), g = canvas.getContext('2d');
 let W = 64, H = 64;
 function draw(buf) {
@@ -207,152 +414,286 @@ function draw(buf) {
   g.fillStyle = '#000'; g.fillRect(0, 0, canvas.width, canvas.height);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 3, R = px[i], G = px[i + 1], B = px[i + 2];
-    g.fillStyle = (R | G | B) ? `rgb(${R},${G},${B})` : '#0b0b0b';  // unlit LEDs stay faintly visible
+    g.fillStyle = (R | G | B) ? `rgb(${R},${G},${B})` : '#0b0b0b';
     g.beginPath(); g.arc(x * s + s / 2, y * s + s / 2, r, 0, 6.2832); g.fill();
   }
 }
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/preview`);
   ws.binaryType = 'arraybuffer';
-  ws.onopen = () => { $('dot').classList.add('on'); $('conn').textContent = 'Live'; };
-  ws.onmessage = e => {
-    if (typeof e.data === 'string') { const m = JSON.parse(e.data); W = m.width; H = m.height; }
-    else draw(e.data);
-  };
+  ws.onopen = () => { $('liveDot').classList.add('on'); $('liveText').textContent = 'Live'; };
+  ws.onmessage = e => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); W = m.width; H = m.height; } else draw(e.data); };
   ws.onclose = e => {
-    $('dot').classList.remove('on');
+    $('liveDot').classList.remove('on');
     if (e.code === 4401) { location.href = '/login'; return; }
-    $('conn').textContent = 'Getrennt – neuer Versuch…'; setTimeout(connect, 2000);
+    $('liveText').textContent = 'Verbindung unterbrochen…'; setTimeout(connect, 2000);
   };
 }
 connect();
 
-// --- state -----------------------------------------------------------------
-const SCREENS = { now_playing: 'Musik', clock: 'Uhr', clock_date: 'Uhr + Datum', message: 'Nachricht', off: 'Aus', idle: 'Uhr' };
-const SPOTIFY = {
-  ok: ['Spotify verbunden', true],
-  unlinked: ['Spotify ist nicht verbunden', false],
-  relink: ['Spotify-Verbindung abgelaufen – bitte neu verbinden', false],
-  error: ['Spotify gerade nicht erreichbar', false],
-  unconfigured: ['Spotify nicht eingerichtet: Client-ID und Secret in /var/lib/matrixd/.env eintragen', false],
+/* ---------- state ---------- */
+const SCREENS = { now_playing: 'Zeigt Musik', clock: 'Zeigt die Uhr', clock_date: 'Zeigt Uhr und Datum', message: 'Zeigt eine Nachricht',
+                  off: 'Aus', setup: 'Zeigt den Einrichtungs-Code', updating: 'Update läuft' };
+const MATRIX = ['rows', 'cols', 'chain_length', 'parallel', 'hardware_mapping', 'gpio_slowdown', 'pwm_bits', 'pwm_lsb_nanoseconds',
+                'limit_refresh_rate_hz', 'parallel_reversed'];
+const PRESETS = {
+  single64: { rows: 64, cols: 64, chain_length: 1, parallel: 1, hardware_mapping: 'adafruit-hat-pwm', parallel_reversed: false },
+  quad128: { rows: 64, cols: 64, chain_length: 2, parallel: 2, hardware_mapping: 'regular', parallel_reversed: true },
 };
-const MATRIX = ['rows', 'cols', 'chain_length', 'parallel', 'hardware_mapping', 'gpio_slowdown', 'pwm_bits',
-                'pwm_lsb_nanoseconds', 'limit_refresh_rate_hz', 'parallel_reversed'];
-const editing = el => document.activeElement === el;
-const setVal = (el, v) => { if (!editing(el)) el.value = v; };
-let spState = null, matrixLoaded = false;
+let S = null, matrixLoaded = false, lastQuiet = { start: '22:00', end: '07:00' };
 
 async function refresh() {
-  let s; try { s = await api('GET', '/api/state'); } catch { return; }
-  const d = s.settings.display, i = s.settings.idle;
-  $('screen').textContent = SCREENS[s.screen] || s.screen || '–';
-  $('ver').textContent = `${s.size[0]}×${s.size[1]} · v${s.version}`;
-  $('mode').value = s.force_mode || '';
-  setVal($('bri'), d.brightness); $('briv').textContent = $('bri').value;
-  $('showprog').checked = d.show_progress; $('useaccent').checked = d.progress_use_accent;
-  setVal($('progcolor'), d.progress_color.toLowerCase());
-  $('idle').value = i.mode; setVal($('idlecolor'), i.color.toLowerCase());
-  setVal($('qstart'), i.quiet_start); setVal($('qend'), i.quiet_end);
-  $('curmsg').hidden = !s.message; $('curmsg').textContent = s.message ? `Wird gerade angezeigt: „${s.message}“` : '';
-  if (!matrixLoaded) {
-    for (const k of MATRIX) { const el = $('m_' + k); if (el.type === 'checkbox') el.checked = s.settings.matrix[k]; else el.value = s.settings.matrix[k]; }
-    matrixLoaded = true;
-  }
-  if (s.spotify !== spState) { spState = s.spotify; renderSpotify(); }
+  try { S = await api('GET', '/api/state'); } catch { return; }
+  const d = S.settings.display, i = S.settings.idle;
+  $('screenName').textContent = SCREENS[S.screen] || S.screen || '–';
+  all('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', (S.force_mode || '') === b.dataset.mode));
+  setIfIdle($('bri'), d.brightness); $('briVal').textContent = $('bri').value + ' %';
+  $('msgClear').hidden = !S.message;
+  $('showProg').checked = d.show_progress; $('useAccent').checked = d.progress_use_accent;
+  $('progColorRow').hidden = d.progress_use_accent; setIfIdle($('progColor'), d.progress_color.toLowerCase());
+  all('#idleSeg button').forEach(b => b.setAttribute('aria-pressed', i.mode === b.dataset.idle));
+  setIfIdle($('idleColor'), i.color.toLowerCase());
+  const quietOn = i.quiet_start !== i.quiet_end;
+  $('quietOn').checked = quietOn; $('quietTimes').hidden = !quietOn;
+  if (quietOn) { setIfIdle($('qStart'), i.quiet_start); setIfIdle($('qEnd'), i.quiet_end); lastQuiet = { start: i.quiet_start, end: i.quiet_end }; }
+  $('iSize').textContent = `${S.size[0]} × ${S.size[1]} LEDs`;
+  $('iVer').textContent = S.commit ? `${S.version} (${S.commit})` : S.version;
+  $('autoUp').checked = S.settings.system.auto_update; setIfIdle($('branch'), S.settings.system.branch);
+  if (!matrixLoaded) { loadMatrix(S.settings.matrix); matrixLoaded = true; }
+  renderSpotifyState(S.spotify);
 }
 
-function renderSpotify() {
-  const [text, on] = SPOTIFY[spState] || ['Spotify: –', false];
-  $('spstatus').textContent = text; $('spdot').classList.toggle('on', on);
-  const box = $('spactions'); box.replaceChildren();
-  if (spState === 'unconfigured' || spState === null) return;
-  if (spState === 'ok' || spState === 'error') {
-    const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Spotify trennen';
-    b.onclick = () => { if (confirm('Spotify-Verbindung wirklich trennen?')) api('POST', '/spotify/logout').then(refresh).catch(() => {}); };
-    box.append(b);
-  } else {
-    const a = document.createElement('a'); a.className = 'btn'; a.href = '/spotify/login'; a.textContent = 'Mit Spotify verbinden';
-    box.append(a);
-  }
-}
-
-// --- now playing (interpolated between polls) -------------------------------
+/* ---------- now playing ---------- */
 let np = null, npAt = 0;
-const fmt = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 async function pollNow() {
   try { np = await api('GET', '/api/now_playing'); npAt = performance.now(); } catch { return; }
   const has = !!np.track_name;
-  $('track').textContent = has ? np.track_name : 'Nichts wird abgespielt';
-  $('artist').innerHTML = '&nbsp;'; if (has) $('artist').textContent = np.artist_name || '';
-  if (np.album_art) { if ($('art').src !== np.album_art) $('art').src = np.album_art; $('art').hidden = false; $('noart').hidden = true; }
-  else { $('art').hidden = true; $('noart').hidden = false; }
-  $('prog').style.background = np.accent && $('useaccent').checked ? np.accent : '';
-  document.querySelectorAll('.controls button').forEach(b => b.disabled = spState !== 'ok');
+  $('npFilled').hidden = !has; $('npControls').hidden = !has || np.spotify !== 'ok'; $('npEmpty').hidden = has;
+  if (has) {
+    $('track').textContent = np.track_name; $('artist').textContent = np.artist_name || '';
+    if (np.album_art && $('cover').src !== np.album_art) $('cover').src = np.album_art;
+    $('prog').style.background = np.accent && S && S.settings.display.progress_use_accent ? np.accent : '';
+    $('ppIcon').innerHTML = np.is_playing ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+  }
 }
 function tick() {
   if (np && np.duration_ms) {
     const pos = Math.min(np.duration_ms, np.progress_ms + (np.is_playing ? performance.now() - npAt : 0));
-    $('prog').style.width = (100 * pos / np.duration_ms) + '%';
-    $('pos').textContent = fmt(pos); $('dur').textContent = fmt(np.duration_ms);
-  } else { $('prog').style.width = '0'; $('pos').textContent = $('dur').textContent = '0:00'; }
+    $('prog').style.width = (100 * pos / np.duration_ms) + '%'; $('pos').textContent = fmt(pos); $('dur').textContent = fmt(np.duration_ms);
+  }
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
-const cmd = c => api('POST', '/api/playback', { cmd: c }).then(() => setTimeout(pollNow, 400)).catch(() => {});
-document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => cmd(b.dataset.cmd));
+const cmd = c => quiet(api('POST', '/api/playback', { cmd: c }).then(() => setTimeout(pollNow, 400)));
+all('[data-cmd]').forEach(b => b.onclick = () => cmd(b.dataset.cmd));
 $('playpause').onclick = () => cmd(np && np.is_playing ? 'pause' : 'play');
 
-refresh(); pollNow();
-setInterval(refresh, 3000); setInterval(pollNow, 3000);
-
-// --- controls --------------------------------------------------------------
+/* ---------- quick controls ---------- */
+all('#modeSeg button').forEach(b => b.onclick = () => quiet(api('POST', '/api/mode', { mode: b.dataset.mode || null }).then(refresh)));
 let briTimer;
-$('bri').oninput = e => { $('briv').textContent = e.target.value; clearTimeout(briTimer); briTimer = setTimeout(() => patch({ display: { brightness: +e.target.value } }), 80); };
-$('showprog').onchange = e => patch({ display: { show_progress: e.target.checked } });
-$('useaccent').onchange = e => patch({ display: { progress_use_accent: e.target.checked } });
-$('progcolor').onchange = e => patch({ display: { progress_color: e.target.value } });
-$('mode').onchange = e => api('POST', '/api/mode', { mode: e.target.value || null }).then(refresh).catch(() => {});
-$('idle').onchange = e => patch({ idle: { mode: e.target.value } }).then(refresh);
-$('idlecolor').onchange = e => patch({ idle: { color: e.target.value } });
-$('qstart').onchange = e => e.target.value && patch({ idle: { quiet_start: e.target.value } });
-$('qend').onchange = e => e.target.value && patch({ idle: { quiet_end: e.target.value } });
-$('send').onclick = () => {
+$('bri').oninput = e => { $('briVal').textContent = e.target.value + ' %'; clearTimeout(briTimer); briTimer = setTimeout(() => patch({ display: { brightness: +e.target.value } }), 80); };
+$('msgSend').onclick = () => {
   const text = $('msg').value.trim(); if (!text) { $('msg').focus(); return; }
-  api('POST', '/api/message', { text, color: $('msgcolor').value, seconds: +$('secs').value || 10 })
-    .then(() => { toast('Nachricht wird angezeigt'); refresh(); }).catch(() => {});
+  quiet(api('POST', '/api/message', { text, color: $('msgColor').value, seconds: +$('msgSecs').value })
+    .then(() => { toast('Nachricht wird angezeigt'); $('msg').value = ''; refresh(); }));
 };
-$('msg').onkeydown = e => { if (e.key === 'Enter') $('send').click(); };
-$('clear').onclick = () => api('DELETE', '/api/message').then(refresh).catch(() => {});
+$('msg').onkeydown = e => { if (e.key === 'Enter') $('msgSend').click(); };
+$('msgClear').onclick = () => quiet(api('DELETE', '/api/message').then(refresh));
 
-async function waitForRestart() {
-  toast('Dienst startet neu…');
-  await new Promise(r => setTimeout(r, 2500));
-  for (let i = 0; i < 30; i++) {
-    try { if ((await fetch('/health', { cache: 'no-store' })).ok) { location.reload(); return; } } catch {}
-    await new Promise(r => setTimeout(r, 1000));
-  }
-  toast('Dienst antwortet nicht – bitte Seite später neu laden', true);
-}
-const SYS = {
-  restart: ['Den Matrix-Dienst neu starten?', 'Dienst startet neu…'],
-  reboot: ['Den Raspberry Pi neu starten? Die Matrix ist etwa eine Minute dunkel.', 'Pi startet neu…'],
-  poweroff: ['Den Raspberry Pi herunterfahren? Danach muss er von Hand wieder eingeschaltet werden.', 'Pi fährt herunter…'],
+/* ---------- display tab ---------- */
+$('showProg').onchange = e => patch({ display: { show_progress: e.target.checked } });
+$('useAccent').onchange = e => { $('progColorRow').hidden = e.target.checked; patch({ display: { progress_use_accent: e.target.checked } }); };
+$('progColor').onchange = e => patch({ display: { progress_color: e.target.value } });
+all('#idleSeg button').forEach(b => b.onclick = () => patch({ idle: { mode: b.dataset.idle } }).then(refresh));
+$('idleColor').onchange = e => patch({ idle: { color: e.target.value } });
+$('quietOn').onchange = e => {
+  $('quietTimes').hidden = !e.target.checked;
+  patch({ idle: e.target.checked ? { quiet_start: lastQuiet.start, quiet_end: lastQuiet.end } : { quiet_start: '00:00', quiet_end: '00:00' } }).then(refresh);
 };
-document.querySelectorAll('[data-sys]').forEach(b => b.onclick = async () => {
-  const a = b.dataset.sys; if (!confirm(SYS[a][0])) return;
-  try { await api('POST', '/api/system', { action: a }); } catch { return; }
-  if (a === 'restart') waitForRestart(); else toast(SYS[a][1]);
+$('qStart').onchange = e => e.target.value && patch({ idle: { quiet_start: e.target.value } });
+$('qEnd').onchange = e => e.target.value && patch({ idle: { quiet_end: e.target.value } });
+
+/* ---------- setup: spotify ---------- */
+let SETUP = null, editingKeys = false;
+function renderSpotifyState(sp) {
+  const configured = sp !== 'unconfigured';
+  const map = { ok: ['Verbunden', 'ok'], unlinked: ['Nicht angemeldet', 'warn'], relink: ['Neu anmelden', 'warn'],
+                error: ['Spotify nicht erreichbar', 'err'], unconfigured: ['Nicht eingerichtet', 'warn'] };
+  const [t, k] = map[sp] || ['–', ''];
+  pill($('spPill'), t, k);
+  $('spLinked').hidden = !(sp === 'ok' || sp === 'error') || editingKeys;
+  $('spConnect').hidden = !(sp === 'unlinked' || sp === 'relink') || editingKeys;
+  $('spKeys').hidden = !(sp === 'unconfigured' || editingKeys);
+  $('spCancel').hidden = !configured;
+  const needsSetup = sp === 'unconfigured' || sp === 'unlinked' || sp === 'relink';
+  $('setupBadge').hidden = !needsSetup; $('setupBanner').hidden = !needsSetup;
+  $('setupBannerText').textContent = sp === 'unconfigured' ? 'Verbinde Spotify, damit die Matrix zeigt, was du hörst.'
+    : 'Melde dich noch mit deinem Spotify-Konto an.';
+  $('npEmptyAction').hidden = !needsSetup;
+  $('npEmptyTitle').textContent = needsSetup ? 'Spotify ist noch nicht verbunden' : 'Gerade läuft nichts';
+  $('npEmptyText').textContent = needsSetup ? 'Danach zeigt die Matrix automatisch das Cover von dem, was du hörst.'
+    : 'Spiel etwas auf Spotify ab – die Matrix zeigt dann das Cover.';
+}
+async function loadSetup() {
+  try { SETUP = await api('GET', '/api/setup'); } catch { return; }
+  $('redirectUri').textContent = SETUP.redirect_uri;
+  const c = SETUP.credentials || {};
+  if (document.activeElement !== $('spId')) $('spId').value = c.spotify_client_id || '';
+  $('spSecret').placeholder = c.spotify_client_secret ? '•••••••• (gespeichert)' : '32 Zeichen';
+  setIfIdle($('spRedirect'), c.spotify_redirect_uri || '');
+  const target = new URL(SETUP.redirect_uri);
+  const wrongHost = target.host !== location.host;
+  $('hostHint').hidden = !wrongHost;
+  $('hostHintName').textContent = target.host; $('hostHintLink').href = `${target.origin}/#setup`;
+  $('haOn').checked = !!c.mqtt_enabled; $('haFields').hidden = !c.mqtt_enabled;
+  setIfIdle($('haHost'), c.mqtt_host || ''); setIfIdle($('haPort'), c.mqtt_port || 1883); setIfIdle($('haUser'), c.mqtt_user || '');
+  $('haPass').placeholder = c.mqtt_password ? '•••••••• (gespeichert)' : '';
+  const ha = SETUP.mqtt || 'Aus';
+  pill($('haPill'), ha, ha === 'Verbunden' ? 'ok' : ha.startsWith('Fehler') ? 'err' : ha === 'Aus' ? '' : 'warn');
+  renderSpotifyState(SETUP.spotify);
+}
+all('[data-copy]').forEach(b => b.onclick = async () => {
+  const text = $(b.dataset.copy).textContent;
+  try { await navigator.clipboard.writeText(text); toast('Kopiert'); }
+  catch { const r = document.createRange(); r.selectNodeContents($(b.dataset.copy)); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Markiert – jetzt kopieren'); }
 });
-$('msave').onclick = async () => {
+$('spSave').onclick = async () => {
+  const p = { spotify_client_id: $('spId').value.trim(), spotify_redirect_uri: $('spRedirect').value.trim() };
+  if ($('spSecret').value.trim()) p.spotify_client_secret = $('spSecret').value.trim();
+  if (!p.spotify_client_id) { toast('Bitte die Client ID eintragen', true); return; }
+  if (!p.spotify_client_secret && !(SETUP && SETUP.credentials && SETUP.credentials.spotify_client_secret)) { toast('Bitte das Client secret eintragen', true); return; }
+  try { SETUP = await api('PATCH', '/api/credentials', p); } catch { return; }
+  $('spSecret').value = ''; editingKeys = false;
+  location.href = '/spotify/login';
+};
+$('spEditKeys').onclick = () => { editingKeys = true; renderSpotifyState(S ? S.spotify : 'unconfigured'); };
+$('spCancel').onclick = () => { editingKeys = false; renderSpotifyState(S ? S.spotify : 'unconfigured'); };
+$('spRelink').onclick = () => { location.href = '/spotify/login'; };
+$('spUnlink').onclick = () => { if (confirm('Spotify-Konto von der Matrix trennen?')) quiet(api('POST', '/spotify/logout').then(() => { refresh(); loadSetup(); })); };
+
+/* ---------- setup: panel ---------- */
+function presetOf(m) {
+  for (const [k, p] of Object.entries(PRESETS)) if (Object.entries(p).every(([f, v]) => m[f] === v)) return k;
+  return 'custom';
+}
+function loadMatrix(m) {
+  for (const k of MATRIX) { const el = $('m_' + k); if (el.type === 'checkbox') el.checked = m[k]; else el.value = m[k]; }
+  $('preset').value = presetOf(m); $('advanced').open = $('preset').value === 'custom';
+  pill($('panelPill'), `${m.cols * m.chain_length} × ${m.rows * m.parallel}`);
+  $('panelDirty').textContent = '';
+}
+function readMatrix() {
   const m = {};
   for (const k of MATRIX) { const el = $('m_' + k); m[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value; }
-  if (!confirm('Hardware-Einstellungen speichern und den Dienst neu starten?')) return;
-  try { await api('PATCH', '/api/settings', { matrix: m }); await api('POST', '/api/system', { action: 'restart' }); } catch { return; }
-  waitForRestart();
+  return m;
+}
+$('preset').onchange = e => {
+  const p = PRESETS[e.target.value];
+  if (p) for (const [k, v] of Object.entries(p)) { const el = $('m_' + k); if (el.type === 'checkbox') el.checked = v; else el.value = v; }
+  else $('advanced').open = true;
+  $('panelDirty').textContent = 'Wird nach dem Übernehmen neu gestartet';
+};
+all('#advanced input, #advanced select').forEach(el => el.addEventListener('change', () => {
+  $('preset').value = presetOf(readMatrix()); $('panelDirty').textContent = 'Wird nach dem Übernehmen neu gestartet';
+}));
+$('panelSave').onclick = async () => {
+  try { await api('PATCH', '/api/settings', { matrix: readMatrix() }); await api('POST', '/api/system', { action: 'restart' }); } catch { return; }
+  waitForRestart('Panel wird neu eingestellt…');
 };
 
-const q = new URLSearchParams(location.search).get('spotify');
-if (q) { toast(q === 'ok' ? 'Spotify verbunden' : 'Spotify-Anmeldung fehlgeschlagen', q !== 'ok'); history.replaceState(null, '', '/'); }
+/* ---------- setup: home assistant ---------- */
+$('haOn').onchange = async e => {
+  $('haFields').hidden = !e.target.checked;
+  if (!e.target.checked) { try { await api('PATCH', '/api/credentials', { mqtt_enabled: false }); } catch {} loadSetup(); }
+};
+$('haSave').onclick = async () => {
+  const p = { mqtt_enabled: true, mqtt_host: $('haHost').value.trim(), mqtt_port: +$('haPort').value || 1883, mqtt_user: $('haUser').value.trim() };
+  if ($('haPass').value) p.mqtt_password = $('haPass').value;
+  if (!p.mqtt_host) { toast('Bitte den Server eintragen', true); return; }
+  try { await api('PATCH', '/api/credentials', p); } catch { return; }
+  $('haPass').value = ''; toast('Gespeichert – verbinde…');
+  setTimeout(loadSetup, 2500); setTimeout(loadSetup, 6000);
+};
+
+/* ---------- system: updates ---------- */
+let U = null;
+async function loadUpdate(check = false) {
+  try { U = await api(check ? 'POST' : 'GET', check ? '/api/update/check' : '/api/update'); } catch { return; }
+  if (!check && !U.available && !U.check_error && U.managed) return loadUpdate(true);
+  renderUpdate();
+}
+function renderUpdate() {
+  const a = U.available, last = U.last;
+  $('upChanges').hidden = true; $('upInstall').hidden = true;
+  if (U.pending) { pill($('upPill'), 'Läuft', 'warn'); $('upText').textContent = 'Das Update wird installiert. Die Matrix startet gleich neu.'; return; }
+  if (!U.managed) { pill($('upPill'), 'Entwicklung'); $('upText').textContent = 'Diese Installation wird nicht über GitHub aktualisiert.'; return; }
+  if (U.check_error) { pill($('upPill'), 'Unbekannt', 'warn'); $('upText').textContent = U.check_error; }
+  else if (a && a.behind > 0) {
+    pill($('upPill'), 'Update verfügbar', 'warn'); $('systemBadge').hidden = false;
+    $('upText').textContent = a.behind === 1 ? 'Eine Neuerung ist verfügbar:' : `${a.behind} Neuerungen sind verfügbar:`;
+    $('upChanges').innerHTML = ''; a.changes.slice(0, 8).forEach(c => { const li = document.createElement('li'); li.textContent = c; $('upChanges').append(li); });
+    $('upChanges').hidden = !a.changes.length; $('upInstall').hidden = false;
+  } else if (a) { pill($('upPill'), 'Aktuell', 'ok'); $('systemBadge').hidden = true; $('upText').textContent = 'Die Matrix ist auf dem neuesten Stand.'; }
+  if (last && last.state === 'failed' && Date.now() / 1000 - last.at < 86400) {
+    $('upText').textContent += ` Letztes Update: ${last.message}.`;
+  }
+}
+$('upCheck').onclick = () => { $('upText').textContent = 'Suche nach Updates…'; loadUpdate(true); };
+$('upInstall').onclick = async () => {
+  if (!confirm('Update jetzt installieren? Die Matrix ist dabei kurz aus.')) return;
+  try { U = await api('POST', '/api/update/install'); } catch { return; }
+  renderUpdate(); waitForRestart('Update wird installiert…', 900);
+};
+$('autoUp').onchange = e => patch({ system: { auto_update: e.target.checked } });
+$('branch').onchange = e => patch({ system: { branch: e.target.value.trim() || 'main' } }).then(() => loadUpdate(true));
+
+/* ---------- system: password & power ---------- */
+$('pwSave').onclick = async () => {
+  const current = $('pwOld').value, nw = $('pwNew').value;
+  if (nw.length < 8) { toast('Mindestens 8 Zeichen', true); return; }
+  if (nw !== $('pwNew2').value) { toast('Die neuen Passwörter sind nicht gleich', true); return; }
+  try { await api('POST', '/api/password', { current, new: nw }); } catch { return; }
+  ['pwOld', 'pwNew', 'pwNew2'].forEach(id => $(id).value = ''); toast('Passwort geändert');
+};
+async function waitForRestart(text, maxSeconds = 60) {
+  toast(text);
+  const startCommit = S && S.commit;
+  await new Promise(r => setTimeout(r, 3000));
+  for (let i = 0; i < maxSeconds; i++) {
+    try {
+      const h = await fetch('/health', { cache: 'no-store' });
+      if (h.ok) { const st = await fetch('/api/state', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+                  if (!st || !st.updating) { location.reload(); return; } }
+    } catch {}
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  toast('Die Matrix antwortet noch nicht – bitte später neu laden', true);
+}
+const SYS = {
+  restart: ['Das Programm neu starten?', 'Startet neu…'],
+  reboot: ['Den Raspberry Pi neu starten? Die Matrix ist etwa eine Minute dunkel.', 'Pi startet neu…'],
+  poweroff: ['Den Raspberry Pi ausschalten? Danach muss er durch Aus- und Einstecken wieder gestartet werden.', 'Pi wird ausgeschaltet…'],
+};
+all('[data-sys]').forEach(b => b.onclick = async () => {
+  const a = b.dataset.sys; if (!confirm(SYS[a][0])) return;
+  try { await api('POST', '/api/system', { action: a }); } catch { return; }
+  if (a === 'poweroff') toast(SYS[a][1]); else waitForRestart(SYS[a][1], a === 'reboot' ? 180 : 60);
+});
+
+/* ---------- start ---------- */
+$('iHost').textContent = location.host;
+const q = new URLSearchParams(location.search);
+if (q.get('spotify')) { toast(q.get('spotify') === 'ok' ? 'Spotify ist verbunden 🎉' : 'Spotify-Anmeldung hat nicht geklappt', q.get('spotify') !== 'ok'); }
+if (q.get('welcome')) toast('Eingerichtet – willkommen!');
+if (q.toString()) history.replaceState(null, '', location.pathname + location.hash);
+refresh().then(() => {
+  const tab = location.hash.slice(1);
+  if (['display', 'setup', 'system'].includes(tab)) showTab(tab);
+  else if (q.get('welcome') && S && S.spotify === 'unconfigured') showTab('setup');
+});
+pollNow();
+setInterval(refresh, 3000); setInterval(pollNow, 3000);
+setInterval(() => { if (!$('spotifyCard').closest('[hidden]')) loadSetup(); }, 5000);
 </script>
 </body>
 </html>

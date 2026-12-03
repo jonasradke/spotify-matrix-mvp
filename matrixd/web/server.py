@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, Field
 
 from .. import __version__
-from ..auth import COOKIE, SESSION_DAYS, Auth, LoginLimiter
+from ..auth import COOKIE, SESSION_DAYS, Auth, LoginLimiter, Pairing
 from ..config import SettingsStore
 from ..display.driver import EmulatorDriver
 from ..state import AppState, Message
@@ -44,6 +44,11 @@ class PlaybackIn(BaseModel):
 
 class ModeIn(BaseModel):
     mode: str | None = Field(default=None, pattern=r"^(clock|clock_date|off)$")
+
+
+class PasswordIn(BaseModel):
+    current: str = Field(max_length=200)
+    new: str = Field(min_length=8, max_length=200)
 
 
 class SystemIn(BaseModel):
@@ -69,9 +74,19 @@ def create_app(
     spotify_source=None,
     auth: Auth | None = None,
     on_restart: Callable[[], None] | None = None,
+    pairing: Pairing | None = None,
+    credentials=None,
+    mqtt=None,
+    updater=None,
+    web_host: str = "matrix.local",
 ) -> FastAPI:
     app = FastAPI(title="matrixd", docs_url=None, redoc_url=None, openapi_url=None)
     limiter = LoginLimiter()
+    pairing = pairing or Pairing()
+
+    def session_cookie(resp: Response, request: Request) -> None:
+        resp.set_cookie(COOKIE, auth.new_session(), max_age=SESSION_DAYS * 86400, httponly=True,
+                        samesite="lax", secure=request.url.scheme == "https", path="/")
 
     def logged_in(request: Request) -> bool:
         return auth is None or auth.valid_session(request.cookies.get(COOKIE))
@@ -114,9 +129,40 @@ def create_app(
         if auth is not None and not auth.configured:
             auth.reload()  # the password may just have been set over SSH
         if auth is not None and not auth.configured:
-            html = html.replace("<!--SETUP-->", '<p class="note">Noch kein Passwort gesetzt. Per SSH ausführen:<br>'
-                                '<code>cd /opt/matrixd/current &amp;&amp; /opt/matrixd/venv/bin/python -m matrixd passwd --data-dir /var/lib/matrixd</code></p>')
+            html = html.replace('data-mode="login"', 'data-mode="setup"', 1)
         return HTMLResponse(html)
+
+    @app.post("/setup")
+    async def setup(request: Request):
+        """First setup: pairing code from the panel + new password."""
+        client = request.client.host if request.client else "?"
+        if auth is None:
+            return RedirectResponse("/", status_code=303)
+        auth.reload()
+        if auth.configured:
+            return RedirectResponse("/login", status_code=303)
+        wait = limiter.wait_seconds(client)
+        if wait > 0:
+            return RedirectResponse(f"/login?error=wait&s={int(wait) + 1}", status_code=303)
+        form = parse_qs((await request.body()).decode("utf-8", "replace"))
+        get = lambda k: (form.get(k) or [""])[0]  # noqa: E731
+        if not pairing.check(get("code")):
+            limiter.failed(client)
+            state.pairing_code = pairing.code  # may have changed after too many tries
+            return RedirectResponse("/login?error=code", status_code=303)
+        password = get("password")
+        if len(password) < 8:
+            state.pairing_code = pairing.code
+            return RedirectResponse("/login?error=short", status_code=303)
+        if password != get("password2"):
+            state.pairing_code = pairing.code
+            return RedirectResponse("/login?error=mismatch", status_code=303)
+        await asyncio.to_thread(auth.set_password, password)
+        limiter.succeeded(client)
+        state.pairing_code = None
+        resp = RedirectResponse("/?welcome=1", status_code=303)
+        session_cookie(resp, request)
+        return resp
 
     @app.post("/login")
     async def login(request: Request):
@@ -135,8 +181,7 @@ def create_app(
             return RedirectResponse("/login?error=1", status_code=303)
         limiter.succeeded(client)
         resp = RedirectResponse("/", status_code=303)
-        resp.set_cookie(COOKIE, auth.new_session(), max_age=SESSION_DAYS * 86400, httponly=True,
-                        samesite="lax", secure=request.url.scheme == "https", path="/")
+        session_cookie(resp, request)
         return resp
 
     @app.post("/logout")
@@ -166,6 +211,8 @@ def create_app(
     def get_state() -> dict:
         return {
             "version": __version__,
+            "commit": (updater.current() or "")[:7] if updater else "",
+            "updating": state.updating,
             "screen": compositor.current_key if compositor else None,
             "force_mode": state.force_mode,
             "spotify": state.spotify_status,
@@ -205,6 +252,78 @@ def create_app(
         except Exception:
             raise HTTPException(500, "Befehl fehlgeschlagen (sudo-Regel fehlt?)")
         return {"ok": True}
+
+    @app.post("/api/password", dependencies=user)
+    async def change_password(p: PasswordIn, request: Request):
+        if auth is None:
+            raise HTTPException(501, "Keine Anmeldung aktiv")
+        if not await asyncio.to_thread(auth.check_password, p.current):
+            raise HTTPException(400, "Das aktuelle Passwort stimmt nicht")
+        await asyncio.to_thread(auth.set_password, p.new)
+        resp = JSONResponse({"ok": True})
+        session_cookie(resp, request)  # every other session is logged out now
+        return resp
+
+    def setup_info() -> dict:
+        c = credentials.current if credentials else None
+        return {
+            "web_host": web_host,
+            "redirect_uri": spotify.redirect_uri if spotify else f"https://{web_host}/callback",
+            "credentials": c.public() if c else None,
+            "spotify": state.spotify_status,
+            "mqtt": mqtt.status if mqtt else "Aus",
+            "mqtt_node": mqtt.node_id if mqtt else None,
+        }
+
+    @app.get("/api/setup", dependencies=user)
+    def get_setup() -> dict:
+        return setup_info()
+
+    @app.patch("/api/credentials", dependencies=user)
+    def patch_credentials(patch: dict) -> dict:
+        if credentials is None:
+            raise HTTPException(501, "Nicht verfügbar")
+        try:
+            credentials.update(patch)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return setup_info()
+
+    # --- updates -----------------------------------------------------------------
+
+    def update_info() -> dict:
+        if updater is None:
+            return {"managed": False}
+        a = updater.available
+        return {
+            "managed": updater.managed(),
+            "current": updater.current(),
+            "available": None if a is None else {"sha": a.sha, "behind": a.behind, "changes": a.changes,
+                                                 "checked_at": a.checked_at},
+            "check_error": updater.check_error,
+            "last": updater.last_result(),
+            "pending": updater.pending() or state.updating,
+            "branch": store.current.system.branch,
+        }
+
+    @app.get("/api/update", dependencies=user)
+    def get_update() -> dict:
+        return update_info()
+
+    @app.post("/api/update/check", dependencies=user)
+    async def check_update() -> dict:
+        if updater is None:
+            raise HTTPException(501, "Nicht verfügbar")
+        await updater.check()
+        return update_info()
+
+    @app.post("/api/update/install", dependencies=user)
+    def install_update() -> dict:
+        if updater is None or not updater.managed():
+            raise HTTPException(501, "Updates gibt es nur auf dem installierten Panel")
+        updater.request_install()
+        state.updating = True
+        return update_info()
 
     # --- Spotify ---------------------------------------------------------------
 

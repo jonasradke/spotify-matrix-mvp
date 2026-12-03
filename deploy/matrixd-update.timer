@@ -1,0 +1,10 @@
+[Unit]
+Description=Hourly check whether it is time for the nightly matrixd update
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=15min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

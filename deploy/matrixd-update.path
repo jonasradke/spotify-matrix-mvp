@@ -1,0 +1,9 @@
+[Unit]
+Description=Start a matrixd update when the web UI asks for one
+
+[Path]
+PathExists=/var/lib/matrixd/update-request
+Unit=matrixd-update.service
+
+[Install]
+WantedBy=multi-user.target

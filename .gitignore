@@ -22,3 +22,6 @@ data/
 __pycache__/
 .pytest_cache/
 *.egg-info/
+# left behind by the move from the old version (main.py)
+.legacy/
+.migrate-attempts

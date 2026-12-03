@@ -47,5 +47,7 @@ class AppState:
     playback: Optional[Playback] = None
     message: Optional[Message] = None
     force_mode: Optional[str] = None  # e.g. HA select; None = automatic
-    spotify_status: str = "unlinked"  # unlinked | ok | error | relink
+    spotify_status: str = "unlinked"  # unconfigured | unlinked | ok | error | relink
+    pairing_code: Optional[str] = None  # set while no web password exists: shown on the panel
+    updating: bool = False  # an update is being installed
     extras: dict = field(default_factory=dict)

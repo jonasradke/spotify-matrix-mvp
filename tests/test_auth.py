@@ -62,7 +62,7 @@ def test_unconfigured_never_logs_in(tmp_path):
     a = Auth(tmp_path / "auth.json")
     assert not a.configured and not a.check_password("") and not a.valid_session(a.new_session() if a.configured else "x.y")
     with make_client(tmp_path, a) as c:
-        assert "matrixd passwd" in c.get("/login").text
+        assert 'data-mode="setup"' in c.get("/login").text
         assert login(c, "").headers["location"] == "/login?error=1"
 
 
@@ -73,7 +73,7 @@ def test_routes_need_login(tmp_path, auth):
         assert c.patch("/api/settings", json={}).status_code == 401
         assert c.post("/api/system", json={"action": "reboot"}).status_code == 401
         assert c.get("/health").status_code == 200  # public for the deploy health check
-        assert c.get("/login").status_code == 200 and "matrixd passwd" not in c.get("/login").text
+        assert c.get("/login").status_code == 200 and 'data-mode="login"' in c.get("/login").text
         with pytest.raises(WebSocketDisconnect) as e:
             with c.websocket_connect("/ws/preview") as ws:
                 ws.receive_json()
@@ -143,6 +143,6 @@ def test_system_restart_and_redirect(tmp_path, auth):
 def test_login_page_notices_password_set_over_ssh(tmp_path):
     a = Auth(tmp_path / "auth.json")
     with make_client(tmp_path, a) as c:
-        assert "matrixd passwd" in c.get("/login").text
+        assert 'data-mode="setup"' in c.get("/login").text
         Auth(tmp_path / "auth.json").set_password(PW)  # what `matrixd passwd` does
-        assert "matrixd passwd" not in c.get("/login").text
+        assert 'data-mode="login"' in c.get("/login").text

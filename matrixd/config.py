@@ -134,11 +134,32 @@ class MatrixSettings:
         )
 
 
+BRANCH = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
+
+
+@dataclass
+class SystemSettings:
+    auto_update: bool = True  # install updates from GitHub every night
+    update_hour: int = 4  # local hour for the nightly update
+    branch: str = "main"  # GitHub branch to follow
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "SystemSettings":
+        x = cls()
+        branch = d.get("branch")
+        return cls(
+            auto_update=_bool(d.get("auto_update"), x.auto_update),
+            update_hour=_int(d.get("update_hour"), x.update_hour, 0, 23),
+            branch=branch if isinstance(branch, str) and BRANCH.match(branch) and ".." not in branch else x.branch,
+        )
+
+
 @dataclass
 class Settings:
     display: DisplaySettings = field(default_factory=DisplaySettings)
     idle: IdleSettings = field(default_factory=IdleSettings)
     matrix: MatrixSettings = field(default_factory=MatrixSettings)
+    system: SystemSettings = field(default_factory=SystemSettings)
 
     @classmethod
     def from_dict(cls, d: Any) -> "Settings":
@@ -152,6 +173,7 @@ class Settings:
             display=DisplaySettings.from_dict(section("display")),
             idle=IdleSettings.from_dict(section("idle")),
             matrix=MatrixSettings.from_dict(section("matrix")),
+            system=SystemSettings.from_dict(section("system")),
         )
 
     def to_dict(self) -> dict:

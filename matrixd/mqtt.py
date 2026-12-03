@@ -185,14 +185,26 @@ def handle_command(suffix: str, payload: str, store: SettingsStore, state: AppSt
     return False
 
 
+def describe_error(e: Exception) -> str:
+    text = str(e)
+    low = text.lower()
+    if "not authori" in low or "bad user name or password" in low or "code:5" in low or "code:4" in low:
+        return "Benutzername oder Passwort falsch"
+    if "refused" in low or "timed out" in low or "unreachable" in low or "name or service" in low             or "nodename" in low or "getaddrinfo" in low:
+        return "Server nicht erreichbar"
+    return text[:120] or type(e).__name__
+
+
 class MqttBridge:
     def __init__(self, cfg: MqttConfig, store: SettingsStore, state: AppState, compositor=None):
         self.cfg = cfg
         self.store = store
         self.state = state
         self.compositor = compositor
+        self.status = "Verbinde…"
         self._stop = asyncio.Event()
         self._wake = asyncio.Event()
+        self._last: dict[str, str] = {}
         store.on_change(lambda *_: self._wake.set())
 
     def stop(self) -> None:
@@ -208,8 +220,10 @@ class MqttBridge:
                 await self._session(aiomqtt)
                 delay = 2.0
             except aiomqtt.MqttError as e:
+                self.status = f"Fehler: {describe_error(e)}"
                 log.warning("mqtt: %s (retry in %.0f s)", e, delay)
-            except Exception:
+            except Exception as e:
+                self.status = f"Fehler: {describe_error(e)}"
                 log.exception("mqtt bridge failed (retry in %.0f s)", delay)
             if self._stop.is_set():
                 break
@@ -225,6 +239,7 @@ class MqttBridge:
         async with aiomqtt.Client(cfg.host, cfg.port, username=cfg.username, password=cfg.password,
                                   identifier=f"matrixd-{cfg.node_id}", will=will, keepalive=30) as client:
             log.info("mqtt connected to %s:%d", cfg.host, cfg.port)
+            self.status = "Verbunden"
             await self._announce(client)
             await client.subscribe(f"{b}/+/set", qos=1)
             await client.subscribe(f"{cfg.discovery_prefix}/status", qos=1)
@@ -248,7 +263,7 @@ class MqttBridge:
         for topic, conf in discovery(self.cfg).items():
             await client.publish(topic, json.dumps(conf), qos=1, retain=True)
         await client.publish(f"{self.cfg.base}/status", "online", qos=1, retain=True)
-        self._last: dict[str, str] = {}
+        self._last = {}
         self._wake.set()
 
     async def _read(self, client) -> None:
@@ -278,3 +293,55 @@ class MqttBridge:
                 await asyncio.wait_for(self._wake.wait(), timeout=PUBLISH_INTERVAL)
             except asyncio.TimeoutError:
                 pass
+
+
+class MqttSupervisor:
+    """Runs the bridge with the login from the web UI; restarts it when that changes."""
+
+    def __init__(self, credentials, store: SettingsStore, state: AppState, compositor=None,
+                 node_id: str | None = None, web_url: str = "https://matrix.local"):
+        self.credentials = credentials
+        self.store = store
+        self.state = state
+        self.compositor = compositor
+        self.node_id = node_id or MqttConfig.node_from_hostname()
+        self.web_url = web_url
+        self.bridge: MqttBridge | None = None
+        self._changed = asyncio.Event()
+        self._stop = asyncio.Event()
+        credentials.on_change(lambda old, new: self._changed.set() if _mqtt_fields(old) != _mqtt_fields(new) else None)
+
+    @property
+    def status(self) -> str:
+        c = self.credentials.current
+        if not (c.mqtt_enabled and c.mqtt_host):
+            return "Aus"
+        return self.bridge.status if self.bridge else "Verbinde…"
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._changed.set()
+
+    async def run(self) -> None:
+        while not self._stop.is_set():
+            self._changed.clear()
+            c = self.credentials.current
+            task = None
+            if c.mqtt_enabled and c.mqtt_host:
+                cfg = MqttConfig(c.mqtt_host, c.mqtt_port, c.mqtt_user or None, c.mqtt_password or None,
+                                 node_id=self.node_id, web_url=self.web_url)
+                self.bridge = MqttBridge(cfg, self.store, self.state, self.compositor)
+                task = asyncio.create_task(self.bridge.run())
+            else:
+                self.bridge = None
+            await self._changed.wait()
+            if task:
+                self.bridge.stop()
+                try:
+                    await asyncio.wait_for(task, timeout=5)
+                except (asyncio.TimeoutError, Exception):
+                    task.cancel()
+
+
+def _mqtt_fields(c) -> tuple:
+    return (c.mqtt_enabled, c.mqtt_host, c.mqtt_port, c.mqtt_user, c.mqtt_password)
