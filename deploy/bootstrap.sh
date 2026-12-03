@@ -48,5 +48,5 @@ bash "$ROOT/app/deploy/install-system.sh"
 echo "[6/6] start"
 systemctl restart matrixd
 echo
-echo "Fertig. Ã–ffne https://$(hostname).local und folge der Einrichtung."
-[ "$REBOOT" = 1 ] && echo "Danach einmal neu starten (Boot-Einstellungen geÃ¤ndert): reboot" || true
+echo "Fertig. Öffne https://$(hostname).local und folge der Einrichtung."
+[ "$REBOOT" = 1 ] && echo "Danach einmal neu starten (Boot-Einstellungen geändert): reboot" || true

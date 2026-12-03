@@ -63,7 +63,7 @@ else
   [ "$(setting system auto_update true)" = true ] || exit 0
   [ "$(date +%-H)" = "$(setting system update_hour 4)" ] || exit 0
 fi
-case "$BRANCH" in *..*|-*|*[!A-Za-z0-9._/-]*) report failed "UngÃ¼ltiger Branch: $BRANCH"; exit 1;; esac
+case "$BRANCH" in *..*|-*|*[!A-Za-z0-9._/-]*) report failed "Ungültiger Branch: $BRANCH"; exit 1;; esac
 
 PREV=$(git -C "$APP" rev-parse HEAD)
 if [ "$MODE" != ref ]; then
@@ -95,7 +95,7 @@ fi
 journalctl -u matrixd -n 30 --no-pager || true
 report rollback "Neue Version startet nicht, stelle vorherige wieder her" "$PREV" "$NEW"
 if install "$PREV" && systemctl restart matrixd && healthy; then
-  report failed "Update fehlgeschlagen, vorherige Version lÃ¤uft wieder" "$PREV" "$NEW"
+  report failed "Update fehlgeschlagen, vorherige Version läuft wieder" "$PREV" "$NEW"
 else
   report failed "Update und Wiederherstellung fehlgeschlagen" "$PREV" "$NEW"
 fi
