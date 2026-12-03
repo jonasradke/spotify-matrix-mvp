@@ -111,7 +111,7 @@ def test_api_and_preview_stream(tmp_path):
         assert client.post("/api/message", json={"text": "x", "color": "red"}).status_code == 422
         assert client.post("/api/mode", json={"mode": "clock_date"}).status_code == 200
         assert state.force_mode == "clock_date"
-        assert "Live-Vorschau" in client.get("/").text
+        assert "Live-Vorschau der Matrix" in client.get("/").text
 
         preview.show(comp.render_frame(0.0), 100)
         with client.websocket_connect("/ws/preview") as ws:

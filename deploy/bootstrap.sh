@@ -58,5 +58,9 @@ EOF
   chown root:matrix "$DATA/.env"; chmod 640 "$DATA/.env"
 fi
 
+echo "[web] certificate and sudo rule"
+bash "$(dirname "$0")/setup-web.sh"
+
 echo "bootstrap done"
+echo "set the web password: cd $APP/current && $APP/venv/bin/python -m matrixd passwd --data-dir $DATA"
 [ "$REBOOT" = 1 ] && echo "REBOOT REQUIRED for boot settings" || true

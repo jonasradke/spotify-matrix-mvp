@@ -29,6 +29,9 @@ DEPS=$(echo "$DEPS" | tr ' ' '\n' | grep -vi '^pillow' | tr '\n' ' ')
 venv/bin/pip install -q --upgrade-strategy only-if-needed $DEPS
 venv/bin/python -c "import PIL, rgbmatrix; assert PIL.__file__.startswith('/usr/lib/python3/'), PIL.__file__"
 
+echo "==> web setup (certificate, sudo rule)"
+bash "$REL/deploy/setup-web.sh"
+
 echo "==> switching current -> $REL (previous: ${PREV:-none})"
 ln -sfn "$REL" current.new && mv -T current.new current
 if ! cmp -s "$REL/deploy/matrixd.service" /etc/systemd/system/matrixd.service; then

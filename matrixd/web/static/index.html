@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e0e10">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>Matrix</title>
+<style>
+  :root { --bg:#0e0e10; --card:#18181b; --line:#2a2a2e; --text:#f2f2f2; --muted:#a1a1aa; --accent:#1ed760; --danger:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { max-width:1100px; margin:0 auto; padding:18px 20px 0; display:flex; align-items:center; gap:12px; }
+  header h1 { font-size:20px; margin:0; letter-spacing:-.01em; display:flex; align-items:center; gap:10px; }
+  header h1 img { width:26px; height:26px; }
+  header .spacer { flex:1; }
+  main { max-width:1100px; margin:0 auto; padding:18px 20px 48px; display:grid; gap:18px; grid-template-columns:minmax(0,1fr) 360px; align-items:start; }
+  @media (max-width: 860px) { main { grid-template-columns:1fr; } }
+  .col { display:grid; gap:18px; min-width:0; }
+  .panel { background:#000; border-radius:14px; padding:14px; border:1px solid var(--line); }
+  canvas { width:100%; aspect-ratio:1; display:block; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; display:grid; gap:14px; }
+  h2 { font-size:14px; margin:0; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; }
+  label { display:grid; gap:6px; font-size:13px; color:var(--muted); }
+  label.check { display:flex; gap:10px; align-items:center; color:var(--text); font-size:14px; }
+  select, input[type=text], input[type=number], input[type=time] { background:#0f0f11; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; width:100%; color-scheme:dark; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  input[type=checkbox] { width:18px; height:18px; accent-color:var(--accent); margin:0; }
+  input[type=color] { width:100%; height:36px; border:1px solid var(--line); border-radius:8px; background:#0f0f11; padding:2px; }
+  button, .btn { background:var(--accent); color:#000; border:0; border-radius:8px; padding:9px 12px; font:600 14px system-ui, sans-serif; cursor:pointer; text-decoration:none; text-align:center; display:inline-block; }
+  button.ghost, .btn.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+  button.danger { background:transparent; color:var(--danger); border:1px solid #4b2626; }
+  button:disabled { opacity:.45; cursor:default; }
+  .row { display:flex; gap:8px; }
+  .row > * { flex:1; min-width:0; }
+  .status { font-size:12px; color:var(--muted); display:flex; gap:8px; align-items:center; margin:8px 2px 0; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#71717a; flex:none; }
+  .dot.on { background:var(--accent); }
+  .np { display:grid; grid-template-columns:88px minmax(0,1fr); gap:14px; align-items:center; }
+  .np img, .np .noart { width:88px; height:88px; border-radius:8px; object-fit:cover; background:#0f0f11; border:1px solid var(--line); }
+  .np .title { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .np .artist { color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar { height:4px; background:#2a2a2e; border-radius:2px; overflow:hidden; margin-top:10px; }
+  .bar i { display:block; height:100%; width:0; background:var(--accent); }
+  .times { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px; font-variant-numeric:tabular-nums; }
+  .controls { display:flex; gap:8px; }
+  .controls button { flex:1; font-size:18px; padding:6px; }
+  .hint { font-size:12px; color:var(--muted); margin:0; }
+  code { background:#0f0f11; border:1px solid var(--line); border-radius:6px; padding:1px 5px; font-size:12px; }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  details[open] summary { margin-bottom:12px; }
+  details .grid { display:grid; gap:12px; grid-template-columns:1fr 1fr; }
+  #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#27272a; border:1px solid var(--line); padding:10px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; }
+  #toast.show { opacity:1; }
+  #toast.err { border-color:#7f1d1d; color:#fecaca; }
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="/icon.svg" alt="">Matrix</h1>
+  <span class="spacer"></span>
+  <form method="post" action="/logout"><button class="ghost" type="submit">Abmelden</button></form>
+</header>
+<main>
+  <div class="col">
+    <section>
+      <div class="panel"><canvas id="c" width="768" height="768" aria-label="Live-Vorschau der Matrix"></canvas></div>
+      <p class="status"><span class="dot" id="dot"></span><span id="conn">Verbinde…</span> · Bildschirm: <b id="screen">–</b> · <span id="ver"></span></p>
+    </section>
+
+    <section class="card">
+      <h2>Jetzt läuft</h2>
+      <div class="np">
+        <img id="art" alt="" hidden><div id="noart" class="noart"></div>
+        <div style="min-width:0">
+          <div class="title" id="track">Nichts wird abgespielt</div>
+          <div class="artist" id="artist">&nbsp;</div>
+          <div class="bar"><i id="prog"></i></div>
+          <div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="ghost" data-cmd="previous" title="Zurück" aria-label="Zurück">⏮</button>
+        <button class="ghost" id="playpause" title="Wiedergabe/Pause" aria-label="Wiedergabe/Pause">⏯</button>
+        <button class="ghost" data-cmd="next" title="Weiter" aria-label="Weiter">⏭</button>
+      </div>
+      <p class="status" style="margin:0"><span class="dot" id="spdot"></span><span id="spstatus">Spotify: –</span></p>
+      <div class="row" id="spactions"></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>Anzeige</h2>
+      <label>Modus
+        <select id="mode">
+          <option value="">Automatisch</option>
+          <option value="clock">Immer Uhr</option>
+          <option value="clock_date">Immer Uhr + Datum</option>
+          <option value="off">Aus</option>
+        </select>
+      </label>
+      <label><span>Helligkeit: <span id="briv"></span> %</span><input id="bri" type="range" min="1" max="100"></label>
+      <label class="check"><input type="checkbox" id="showprog"> Fortschrittsbalken anzeigen</label>
+      <label class="check"><input type="checkbox" id="useaccent"> Farbe aus dem Albumcover nehmen</label>
+      <label>Farbe des Fortschrittsbalkens <input id="progcolor" type="color"></label>
+    </section>
+
+    <section class="card">
+      <h2>Ohne Musik</h2>
+      <label>Anzeige
+        <select id="idle">
+          <option value="clock">Uhr</option>
+          <option value="clock_date">Uhr + Datum</option>
+          <option value="off">Aus (schwarz)</option>
+        </select>
+      </label>
+      <label>Textfarbe <input id="idlecolor" type="color"></label>
+      <div class="row">
+        <label>Ruhezeit von <input id="qstart" type="time"></label>
+        <label>bis <input id="qend" type="time"></label>
+      </div>
+      <p class="hint">In der Ruhezeit bleibt die Matrix ohne Musik dunkel. Gleiche Zeiten = keine Ruhezeit.</p>
+    </section>
+
+    <section class="card">
+      <h2>Nachricht</h2>
+      <label>Text <input id="msg" type="text" maxlength="280" placeholder="z. B. Essen ist fertig!"></label>
+      <div class="row">
+        <label>Farbe <input id="msgcolor" type="color" value="#ffffff"></label>
+        <label>Sekunden <input id="secs" type="number" min="1" max="3600" value="10"></label>
+      </div>
+      <div class="row">
+        <button id="send">Anzeigen</button>
+        <button id="clear" class="ghost">Entfernen</button>
+      </div>
+      <p class="hint" id="curmsg" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2>System</h2>
+      <details>
+        <summary>Matrix-Hardware (erweitert)</summary>
+        <div class="grid">
+          <label>Zeilen je Panel <input id="m_rows" type="number" min="8" max="128"></label>
+          <label>Spalten je Panel <input id="m_cols" type="number" min="8" max="128"></label>
+          <label>Panels in Reihe <input id="m_chain_length" type="number" min="1" max="8"></label>
+          <label>Parallele Ketten <input id="m_parallel" type="number" min="1" max="3"></label>
+          <label>Hardware-Belegung
+            <select id="m_hardware_mapping">
+              <option value="regular">regular</option>
+              <option value="adafruit-hat">adafruit-hat</option>
+              <option value="adafruit-hat-pwm">adafruit-hat-pwm</option>
+              <option value="regular-pi1">regular-pi1</option>
+            </select>
+          </label>
+          <label>GPIO-Verzögerung <input id="m_gpio_slowdown" type="number" min="0" max="5"></label>
+          <label>PWM-Bits <input id="m_pwm_bits" type="number" min="1" max="11"></label>
+          <label>PWM-LSB (ns) <input id="m_pwm_lsb_nanoseconds" type="number" min="50" max="3000"></label>
+          <label>Max. Bildrate (Hz, 0 = aus) <input id="m_limit_refresh_rate_hz" type="number" min="0" max="1000"></label>
+          <label class="check" style="align-self:end"><input type="checkbox" id="m_parallel_reversed"> Ketten tauschen</label>
+        </div>
+        <p class="hint">Falsche Werte zeigen nur Streifen oder Rauschen an, beschädigen aber nichts.</p>
+        <button id="msave" style="width:100%">Speichern und Dienst neu starten</button>
+      </details>
+      <div class="row">
+        <button class="ghost" data-sys="restart">Dienst neu starten</button>
+      </div>
+      <div class="row">
+        <button class="danger" data-sys="reboot">Pi neu starten</button>
+        <button class="danger" data-sys="poweroff">Herunterfahren</button>
+      </div>
+    </section>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+<script>
+const $ = id => document.getElementById(id);
+
+// --- toast & API -----------------------------------------------------------
+let toastTimer;
+function toast(text, err = false) {
+  const t = $('toast'); t.textContent = text; t.className = 'show' + (err ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', 3500);
+}
+async function api(method, path, body) {
+  const r = await fetch(path, {
+    method, headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (r.status === 401) { location.href = '/login'; throw new Error('Nicht angemeldet'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const msg = typeof data.detail === 'string' ? data.detail : `Fehler ${r.status}`;
+    toast(msg, true); throw new Error(msg);
+  }
+  return data;
+}
+const patch = p => api('PATCH', '/api/settings', p).catch(() => {});
+
+// --- live preview ----------------------------------------------------------
+const canvas = $('c'), g = canvas.getContext('2d');
+let W = 64, H = 64;
+function draw(buf) {
+  const px = new Uint8Array(buf), s = canvas.width / Math.max(W, H), r = s * 0.42;
+  g.fillStyle = '#000'; g.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 3, R = px[i], G = px[i + 1], B = px[i + 2];
+    g.fillStyle = (R | G | B) ? `rgb(${R},${G},${B})` : '#0b0b0b';  // unlit LEDs stay faintly visible
+    g.beginPath(); g.arc(x * s + s / 2, y * s + s / 2, r, 0, 6.2832); g.fill();
+  }
+}
+function connect() {
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/preview`);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { $('dot').classList.add('on'); $('conn').textContent = 'Live'; };
+  ws.onmessage = e => {
+    if (typeof e.data === 'string') { const m = JSON.parse(e.data); W = m.width; H = m.height; }
+    else draw(e.data);
+  };
+  ws.onclose = e => {
+    $('dot').classList.remove('on');
+    if (e.code === 4401) { location.href = '/login'; return; }
+    $('conn').textContent = 'Getrennt – neuer Versuch…'; setTimeout(connect, 2000);
+  };
+}
+connect();
+
+// --- state -----------------------------------------------------------------
+const SCREENS = { now_playing: 'Musik', clock: 'Uhr', clock_date: 'Uhr + Datum', message: 'Nachricht', off: 'Aus', idle: 'Uhr' };
+const SPOTIFY = {
+  ok: ['Spotify verbunden', true],
+  unlinked: ['Spotify ist nicht verbunden', false],
+  relink: ['Spotify-Verbindung abgelaufen – bitte neu verbinden', false],
+  error: ['Spotify gerade nicht erreichbar', false],
+  unconfigured: ['Spotify nicht eingerichtet: Client-ID und Secret in /var/lib/matrixd/.env eintragen', false],
+};
+const MATRIX = ['rows', 'cols', 'chain_length', 'parallel', 'hardware_mapping', 'gpio_slowdown', 'pwm_bits',
+                'pwm_lsb_nanoseconds', 'limit_refresh_rate_hz', 'parallel_reversed'];
+const editing = el => document.activeElement === el;
+const setVal = (el, v) => { if (!editing(el)) el.value = v; };
+let spState = null, matrixLoaded = false;
+
+async function refresh() {
+  let s; try { s = await api('GET', '/api/state'); } catch { return; }
+  const d = s.settings.display, i = s.settings.idle;
+  $('screen').textContent = SCREENS[s.screen] || s.screen || '–';
+  $('ver').textContent = `${s.size[0]}×${s.size[1]} · v${s.version}`;
+  $('mode').value = s.force_mode || '';
+  setVal($('bri'), d.brightness); $('briv').textContent = $('bri').value;
+  $('showprog').checked = d.show_progress; $('useaccent').checked = d.progress_use_accent;
+  setVal($('progcolor'), d.progress_color.toLowerCase());
+  $('idle').value = i.mode; setVal($('idlecolor'), i.color.toLowerCase());
+  setVal($('qstart'), i.quiet_start); setVal($('qend'), i.quiet_end);
+  $('curmsg').hidden = !s.message; $('curmsg').textContent = s.message ? `Wird gerade angezeigt: „${s.message}“` : '';
+  if (!matrixLoaded) {
+    for (const k of MATRIX) { const el = $('m_' + k); if (el.type === 'checkbox') el.checked = s.settings.matrix[k]; else el.value = s.settings.matrix[k]; }
+    matrixLoaded = true;
+  }
+  if (s.spotify !== spState) { spState = s.spotify; renderSpotify(); }
+}
+
+function renderSpotify() {
+  const [text, on] = SPOTIFY[spState] || ['Spotify: –', false];
+  $('spstatus').textContent = text; $('spdot').classList.toggle('on', on);
+  const box = $('spactions'); box.replaceChildren();
+  if (spState === 'unconfigured' || spState === null) return;
+  if (spState === 'ok' || spState === 'error') {
+    const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Spotify trennen';
+    b.onclick = () => { if (confirm('Spotify-Verbindung wirklich trennen?')) api('POST', '/spotify/logout').then(refresh).catch(() => {}); };
+    box.append(b);
+  } else {
+    const a = document.createElement('a'); a.className = 'btn'; a.href = '/spotify/login'; a.textContent = 'Mit Spotify verbinden';
+    box.append(a);
+  }
+}
+
+// --- now playing (interpolated between polls) -------------------------------
+let np = null, npAt = 0;
+const fmt = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+async function pollNow() {
+  try { np = await api('GET', '/api/now_playing'); npAt = performance.now(); } catch { return; }
+  const has = !!np.track_name;
+  $('track').textContent = has ? np.track_name : 'Nichts wird abgespielt';
+  $('artist').innerHTML = '&nbsp;'; if (has) $('artist').textContent = np.artist_name || '';
+  if (np.album_art) { if ($('art').src !== np.album_art) $('art').src = np.album_art; $('art').hidden = false; $('noart').hidden = true; }
+  else { $('art').hidden = true; $('noart').hidden = false; }
+  $('prog').style.background = np.accent && $('useaccent').checked ? np.accent : '';
+  document.querySelectorAll('.controls button').forEach(b => b.disabled = spState !== 'ok');
+}
+function tick() {
+  if (np && np.duration_ms) {
+    const pos = Math.min(np.duration_ms, np.progress_ms + (np.is_playing ? performance.now() - npAt : 0));
+    $('prog').style.width = (100 * pos / np.duration_ms) + '%';
+    $('pos').textContent = fmt(pos); $('dur').textContent = fmt(np.duration_ms);
+  } else { $('prog').style.width = '0'; $('pos').textContent = $('dur').textContent = '0:00'; }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+const cmd = c => api('POST', '/api/playback', { cmd: c }).then(() => setTimeout(pollNow, 400)).catch(() => {});
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => cmd(b.dataset.cmd));
+$('playpause').onclick = () => cmd(np && np.is_playing ? 'pause' : 'play');
+
+refresh(); pollNow();
+setInterval(refresh, 3000); setInterval(pollNow, 3000);
+
+// --- controls --------------------------------------------------------------
+let briTimer;
+$('bri').oninput = e => { $('briv').textContent = e.target.value; clearTimeout(briTimer); briTimer = setTimeout(() => patch({ display: { brightness: +e.target.value } }), 80); };
+$('showprog').onchange = e => patch({ display: { show_progress: e.target.checked } });
+$('useaccent').onchange = e => patch({ display: { progress_use_accent: e.target.checked } });
+$('progcolor').onchange = e => patch({ display: { progress_color: e.target.value } });
+$('mode').onchange = e => api('POST', '/api/mode', { mode: e.target.value || null }).then(refresh).catch(() => {});
+$('idle').onchange = e => patch({ idle: { mode: e.target.value } }).then(refresh);
+$('idlecolor').onchange = e => patch({ idle: { color: e.target.value } });
+$('qstart').onchange = e => e.target.value && patch({ idle: { quiet_start: e.target.value } });
+$('qend').onchange = e => e.target.value && patch({ idle: { quiet_end: e.target.value } });
+$('send').onclick = () => {
+  const text = $('msg').value.trim(); if (!text) { $('msg').focus(); return; }
+  api('POST', '/api/message', { text, color: $('msgcolor').value, seconds: +$('secs').value || 10 })
+    .then(() => { toast('Nachricht wird angezeigt'); refresh(); }).catch(() => {});
+};
+$('msg').onkeydown = e => { if (e.key === 'Enter') $('send').click(); };
+$('clear').onclick = () => api('DELETE', '/api/message').then(refresh).catch(() => {});
+
+async function waitForRestart() {
+  toast('Dienst startet neu…');
+  await new Promise(r => setTimeout(r, 2500));
+  for (let i = 0; i < 30; i++) {
+    try { if ((await fetch('/health', { cache: 'no-store' })).ok) { location.reload(); return; } } catch {}
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  toast('Dienst antwortet nicht – bitte Seite später neu laden', true);
+}
+const SYS = {
+  restart: ['Den Matrix-Dienst neu starten?', 'Dienst startet neu…'],
+  reboot: ['Den Raspberry Pi neu starten? Die Matrix ist etwa eine Minute dunkel.', 'Pi startet neu…'],
+  poweroff: ['Den Raspberry Pi herunterfahren? Danach muss er von Hand wieder eingeschaltet werden.', 'Pi fährt herunter…'],
+};
+document.querySelectorAll('[data-sys]').forEach(b => b.onclick = async () => {
+  const a = b.dataset.sys; if (!confirm(SYS[a][0])) return;
+  try { await api('POST', '/api/system', { action: a }); } catch { return; }
+  if (a === 'restart') waitForRestart(); else toast(SYS[a][1]);
+});
+$('msave').onclick = async () => {
+  const m = {};
+  for (const k of MATRIX) { const el = $('m_' + k); m[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value; }
+  if (!confirm('Hardware-Einstellungen speichern und den Dienst neu starten?')) return;
+  try { await api('PATCH', '/api/settings', { matrix: m }); await api('POST', '/api/system', { action: 'restart' }); } catch { return; }
+  waitForRestart();
+};
+
+const q = new URLSearchParams(location.search).get('spotify');
+if (q) { toast(q === 'ok' ? 'Spotify verbunden' : 'Spotify-Anmeldung fehlgeschlagen', q !== 'ok'); history.replaceState(null, '', '/'); }
+</script>
+</body>
+</html>
