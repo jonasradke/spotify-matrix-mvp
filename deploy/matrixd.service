@@ -1,0 +1,21 @@
+[Unit]
+Description=matrixd LED matrix display
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# Starts as root for GPIO access; matrixd drops to the 'matrix' user right after
+# the matrix is initialised (rpi-rgb-led-matrix drop_privileges).
+User=root
+WorkingDirectory=/opt/matrixd/current
+ExecStart=/opt/matrixd/venv/bin/python -m matrixd --data-dir /var/lib/matrixd --host 127.0.0.1 --port 8080 --user matrix
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+LimitRTPRIO=99
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
