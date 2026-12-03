@@ -1,0 +1,336 @@
+"""Spotify Web API: OAuth (authorization code), token storage and adaptive polling.
+
+Polling strategy (instead of the MVP's fixed 1 s):
+  playing  -> every POLL_PLAYING s, or just after the current track should end
+  paused   -> every POLL_PAUSED s
+  nothing  -> every POLL_IDLE s
+  errors   -> exponential backoff up to POLL_MAX_BACKOFF s; 429 honours Retry-After
+Progress between polls is interpolated locally (Playback.progress_at), so the
+progress bar moves smoothly without extra requests.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import logging
+import os
+import secrets
+import tempfile
+import time
+from pathlib import Path
+from typing import Callable
+from urllib.parse import urlencode
+
+import httpx
+
+from ..state import AppState, Playback
+from .art import ArtCache
+
+log = logging.getLogger(__name__)
+
+AUTH_URL = "https://accounts.spotify.com/authorize"
+TOKEN_URL = "https://accounts.spotify.com/api/token"
+API = "https://api.spotify.com/v1"
+SCOPES = "user-read-currently-playing user-read-playback-state user-modify-playback-state"
+
+POLL_PLAYING = 4.0
+POLL_PAUSED = 10.0
+POLL_IDLE = 15.0
+POLL_MAX_BACKOFF = 120.0
+TRACK_END_MARGIN = 0.6
+
+
+class SpotifyAuthError(Exception):
+    """The refresh token is no longer valid: the user has to link Spotify again."""
+
+
+class TokenStore:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+
+    def load(self) -> dict | None:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            return data if data.get("refresh_token") else None
+        except (FileNotFoundError, ValueError):
+            return None
+
+    def save(self, token: dict) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".token-", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(token, f)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, self.path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+
+    def clear(self) -> None:
+        try:
+            self.path.unlink()
+        except FileNotFoundError:
+            pass
+
+
+class SpotifyClient:
+    def __init__(
+        self,
+        client_id: str,
+        client_secret: str,
+        redirect_uri: str,
+        tokens: TokenStore,
+        http: httpx.AsyncClient,
+        now: Callable[[], float] = time.time,
+    ):
+        self.client_id = client_id
+        self.client_secret = client_secret
+        self.redirect_uri = redirect_uri
+        self.tokens = tokens
+        self.http = http
+        self.now = now
+        self._token = tokens.load()
+        self._pending_states: dict[str, float] = {}
+        self._refresh_lock = asyncio.Lock()
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.client_id and self.client_secret)
+
+    @property
+    def linked(self) -> bool:
+        return self._token is not None
+
+    # --- OAuth -------------------------------------------------------------
+
+    def authorize_url(self) -> str:
+        state = secrets.token_urlsafe(16)
+        cutoff = self.now() - 600
+        self._pending_states = {s: ts for s, ts in self._pending_states.items() if ts > cutoff}
+        self._pending_states[state] = self.now()
+        return AUTH_URL + "?" + urlencode({
+            "client_id": self.client_id,
+            "response_type": "code",
+            "redirect_uri": self.redirect_uri,
+            "scope": SCOPES,
+            "state": state,
+        })
+
+    def _basic_auth(self) -> dict:
+        raw = f"{self.client_id}:{self.client_secret}".encode()
+        return {"Authorization": "Basic " + base64.b64encode(raw).decode()}
+
+    async def finish_login(self, code: str, state: str) -> None:
+        if not state or self._pending_states.pop(state, None) is None:
+            raise SpotifyAuthError("Ungültiger oder abgelaufener Login-Versuch")
+        r = await self.http.post(TOKEN_URL, headers=self._basic_auth(), data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": self.redirect_uri,
+        })
+        if r.status_code != 200:
+            raise SpotifyAuthError(f"Token-Austausch fehlgeschlagen ({r.status_code})")
+        self._store(r.json())
+
+    def logout(self) -> None:
+        self._token = None
+        self.tokens.clear()
+
+    def _store(self, data: dict) -> None:
+        token = {
+            "access_token": data["access_token"],
+            "refresh_token": data.get("refresh_token") or (self._token or {}).get("refresh_token"),
+            "expires_at": self.now() + int(data.get("expires_in", 3600)),
+        }
+        self._token = token
+        self.tokens.save(token)
+
+    async def _access_token(self, force_refresh: bool = False) -> str:
+        if not self._token:
+            raise SpotifyAuthError("Spotify ist nicht verbunden")
+        async with self._refresh_lock:
+            if force_refresh or self._token["expires_at"] - self.now() < 60:
+                r = await self.http.post(TOKEN_URL, headers=self._basic_auth(), data={
+                    "grant_type": "refresh_token",
+                    "refresh_token": self._token["refresh_token"],
+                })
+                if r.status_code in (400, 401):
+                    log.warning("spotify refresh rejected: %s", r.text[:200])
+                    self.logout()
+                    raise SpotifyAuthError("Spotify-Verbindung abgelaufen")
+                r.raise_for_status()
+                self._store(r.json())
+            return self._token["access_token"]
+
+    # --- API ---------------------------------------------------------------
+
+    async def _request(self, method: str, path: str, **kw) -> httpx.Response:
+        token = await self._access_token()
+        r = await self.http.request(method, API + path, headers={"Authorization": f"Bearer {token}"}, **kw)
+        if r.status_code == 401:  # token revoked/expired early: refresh once
+            token = await self._access_token(force_refresh=True)
+            r = await self.http.request(method, API + path, headers={"Authorization": f"Bearer {token}"}, **kw)
+        return r
+
+    async def current_playback(self) -> dict | None:
+        r = await self._request("GET", "/me/player", params={"additional_types": "track,episode"})
+        if r.status_code == 204:
+            return None
+        r.raise_for_status()  # before the empty-body check: a 429 has no body either
+        return r.json() if r.content else None
+
+    async def command(self, cmd: str) -> None:
+        routes = {
+            "play": ("PUT", "/me/player/play"),
+            "pause": ("PUT", "/me/player/pause"),
+            "next": ("POST", "/me/player/next"),
+            "previous": ("POST", "/me/player/previous"),
+        }
+        if cmd not in routes:
+            raise ValueError(cmd)
+        method, path = routes[cmd]
+        r = await self._request(method, path)
+        if r.status_code not in (200, 202, 204):
+            raise httpx.HTTPStatusError(f"Spotify {cmd}: {r.status_code}", request=r.request, response=r)
+
+
+def parse_playback(data: dict | None, fetched_at: float) -> Playback | None:
+    """Turn a /me/player response into a Playback, or None if nothing is loaded."""
+    if not data or not data.get("item"):
+        return None
+    item = data["item"]
+    if item.get("type") == "episode":
+        images = item.get("images") or (item.get("show") or {}).get("images") or []
+        artist = (item.get("show") or {}).get("name", "")
+        album = artist
+    else:
+        images = (item.get("album") or {}).get("images") or []
+        artist = ", ".join(a.get("name", "") for a in item.get("artists") or [])
+        album = (item.get("album") or {}).get("name", "")
+    # Smallest image that is still at least 64 px; largest one for the web UI.
+    by_size = sorted(images, key=lambda i: i.get("width") or 0)
+    small = next((i for i in by_size if (i.get("width") or 0) >= 64), by_size[-1] if by_size else None)
+    large = by_size[-1] if by_size else None
+    playing = bool(data.get("is_playing"))
+    return Playback(
+        track_id=item.get("id") or item.get("uri") or item.get("name", ""),
+        track=item.get("name", ""),
+        artist=artist,
+        album=album,
+        art_url=(small or {}).get("url", ""),
+        art_url_large=(large or {}).get("url", ""),
+        duration_ms=int(item.get("duration_ms") or 0),
+        progress_ms=int(data.get("progress_ms") or 0),
+        fetched_at=fetched_at,
+        is_playing=playing,
+        last_playing=fetched_at if playing else 0.0,
+    )
+
+
+def next_poll_delay(pb: Playback | None, t: float) -> float:
+    if pb is None:
+        return POLL_IDLE
+    if not pb.is_playing:
+        return POLL_PAUSED
+    if pb.duration_ms:
+        remaining = (pb.duration_ms - pb.progress_at(t)) / 1000
+        return max(1.0, min(POLL_PLAYING, remaining + TRACK_END_MARGIN))
+    return POLL_PLAYING
+
+
+class SpotifySource:
+    """Background task that keeps ``state.playback`` up to date."""
+
+    def __init__(self, client: SpotifyClient, state: AppState, art: ArtCache, clock: Callable[[], float] = time.monotonic):
+        self.client = client
+        self.state = state
+        self.art = art
+        self.clock = clock
+        self._wake = asyncio.Event()
+        self._stop = asyncio.Event()
+        self._errors = 0
+        self._tasks: set[asyncio.Task] = set()
+
+    def wake(self) -> None:
+        """Poll right away (after login or a playback command)."""
+        self._wake.set()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._wake.set()
+
+    async def poll_once(self) -> float:
+        """One poll; updates state; returns the delay until the next poll."""
+        if not self.client.configured:
+            self.state.spotify_status = "unconfigured"
+            return 3600
+        if not self.client.linked:
+            self.state.spotify_status = "unlinked"
+            self.state.playback = None
+            return 3600
+        try:
+            data = await self.client.current_playback()
+        except SpotifyAuthError:
+            self.state.spotify_status = "relink"
+            self.state.playback = None
+            return 3600
+        except httpx.HTTPStatusError as e:
+            self._errors += 1
+            self.state.spotify_status = "error"
+            if e.response.status_code == 429:
+                return min(POLL_MAX_BACKOFF, float(e.response.headers.get("Retry-After", 30)))
+            return self._backoff()
+        except httpx.HTTPError as e:  # network down, DNS, timeout
+            log.info("spotify poll failed: %s", e)
+            self._errors += 1
+            self.state.spotify_status = "error"
+            return self._backoff()
+
+        self._errors = 0
+        self.state.spotify_status = "ok"
+        t = self.clock()
+        new = parse_playback(data, t)
+        old = self.state.playback
+        if new is not None:
+            if old is not None:
+                if old.track_id == new.track_id and old.art_url == new.art_url:
+                    new.art, new.accent = old.art, old.accent
+                if not new.is_playing:
+                    new.last_playing = old.last_playing
+            if new.art is None and new.art_url:
+                new.art, new.accent = self.art.get_cached(new.art_url)
+                if new.art is None:
+                    task = asyncio.create_task(self._load_art(new))
+                    self._tasks.add(task)
+                    task.add_done_callback(self._tasks.discard)
+        elif old is not None and old.is_playing:
+            # Playback vanished (device switched off): show it as paused for one
+            # more poll so the pause grace period applies, then go idle.
+            old.progress_ms, old.fetched_at, old.is_playing = old.progress_at(t), t, False
+            new = old
+        self.state.playback = new
+        return next_poll_delay(new, t)
+
+    async def _load_art(self, pb: Playback) -> None:
+        art, accent = await self.art.fetch(pb.art_url)
+        current = self.state.playback
+        if current is not None and current.art_url == pb.art_url:
+            current.art, current.accent = art, accent
+
+    def _backoff(self) -> float:
+        return min(POLL_MAX_BACKOFF, 5.0 * 2 ** min(self._errors - 1, 5))
+
+    async def run(self) -> None:
+        while not self._stop.is_set():
+            self._wake.clear()  # before polling, so a wake() during the poll is not lost
+            delay = await self.poll_once()
+            try:
+                await asyncio.wait_for(self._wake.wait(), timeout=delay)
+            except asyncio.TimeoutError:
+                pass

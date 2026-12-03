@@ -7,7 +7,7 @@ compositor only reads; sources and the web API write.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional
 
 
 @dataclass
@@ -19,11 +19,27 @@ class Message:
 
 @dataclass
 class Playback:
-    """Filled by the Spotify source in phase 2."""
+    """What Spotify is playing. Progress is interpolated between polls."""
 
+    track_id: str = ""
     track: str = ""
     artist: str = ""
+    album: str = ""
+    art_url: str = ""  # small image for the panel
+    art_url_large: str = ""  # for the web UI
+    art: Any = None  # PIL image (64x64) once downloaded
+    accent: Optional[tuple[int, int, int]] = None
+    duration_ms: int = 0
+    progress_ms: int = 0
+    fetched_at: float = 0.0  # monotonic time of progress_ms
     is_playing: bool = False
+    last_playing: float = 0.0  # monotonic time it was last seen playing
+
+    def progress_at(self, t: float) -> int:
+        p = self.progress_ms
+        if self.is_playing:
+            p += int((t - self.fetched_at) * 1000)
+        return max(0, min(self.duration_ms, p)) if self.duration_ms else max(0, p)
 
 
 @dataclass
@@ -31,4 +47,5 @@ class AppState:
     playback: Optional[Playback] = None
     message: Optional[Message] = None
     force_mode: Optional[str] = None  # e.g. HA select; None = automatic
+    spotify_status: str = "unlinked"  # unlinked | ok | error | relink
     extras: dict = field(default_factory=dict)

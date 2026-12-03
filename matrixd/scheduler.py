@@ -11,6 +11,7 @@ from .config import Settings
 from .state import AppState
 
 SCREEN_KEYS = ("message", "now_playing", "clock", "clock_date", "off")
+PAUSE_GRACE_S = 5.0
 
 
 def _minutes(hhmm: str) -> int:
@@ -32,7 +33,9 @@ def choose_screen(settings: Settings, state: AppState, now: datetime, monotonic:
         return "message"
     if state.force_mode in ("clock", "clock_date", "off"):
         return state.force_mode
-    if state.playback and state.playback.is_playing:
+    pb = state.playback
+    # Short grace period after pausing, so skipping tracks does not flash the clock.
+    if pb and (pb.is_playing or (pb.last_playing and monotonic - pb.last_playing < PAUSE_GRACE_S)):
         return "now_playing"
     idle = settings.idle
     if idle.mode == "off" or in_quiet_hours(idle.quiet_start, idle.quiet_end, now):

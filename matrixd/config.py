@@ -57,6 +57,7 @@ class DisplaySettings:
     brightness: int = 70  # 1..100
     show_progress: bool = True
     progress_color: str = "#1ED760"
+    progress_use_accent: bool = False  # use the album's accent colour instead
 
     @classmethod
     def from_dict(cls, d: dict) -> "DisplaySettings":
@@ -65,6 +66,7 @@ class DisplaySettings:
             brightness=_int(d.get("brightness"), x.brightness, 1, 100),
             show_progress=_bool(d.get("show_progress"), x.show_progress),
             progress_color=_color(d.get("progress_color"), x.progress_color),
+            progress_use_accent=_bool(d.get("progress_use_accent"), x.progress_use_accent),
         )
 
 
