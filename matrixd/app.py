@@ -77,9 +77,7 @@ async def watch_system(state: AppState, auth: Auth, pairing: Pairing, updater: U
 
 
 async def run(opts: Options) -> None:
-    store = SettingsStore(opts.data_dir / "settings.json")
-    store.save()  # write defaults / normalised values on first start
-    credentials = SecretStore(opts.data_dir / "secrets.json", env_file=opts.data_dir / ".env")
+    store = SettingsStore(opts.data_dir / "settings.json")  # read only until root is dropped
     state = AppState()
     host = web_host()
 
@@ -100,6 +98,9 @@ async def run(opts: Options) -> None:
 
         driver = TeeDriver(HardwareDriver(cfg, opts.priv_user), preview)
 
+    # From here on we run as the unprivileged user (on the Pi): files we write belong to it.
+    store.save()  # write defaults / normalised values on first start
+    credentials = SecretStore(opts.data_dir / "secrets.json", env_file=opts.data_dir / ".env")
     compositor = Compositor(driver, store, state, default_screens(), fps=opts.fps)
 
     http = httpx.AsyncClient(timeout=httpx.Timeout(10, connect=5), headers={"User-Agent": "matrixd"})

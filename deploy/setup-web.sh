@@ -26,6 +26,8 @@ printf 'matrix ALL=(root) NOPASSWD: /usr/sbin/reboot, /usr/sbin/poweroff
 chmod 440 "$RULE.tmp"
 visudo -cqf "$RULE.tmp" && mv "$RULE.tmp" "$RULE"
 
-# auth.json (web password) belongs to the matrix user if it exists
-[ -f "$DATA/auth.json" ] && chown matrix:matrix "$DATA/auth.json" && chmod 600 "$DATA/auth.json"
+# Files matrixd writes belong to the matrix user (older versions wrote some as root).
+for f in auth.json secrets.json settings.json spotify_token.json; do
+  [ -f "$DATA/$f" ] && chown matrix:matrix "$DATA/$f" && chmod 600 "$DATA/$f"
+done
 echo "web setup ok"
