@@ -138,3 +138,11 @@ def test_system_restart_and_redirect(tmp_path, auth):
         assert c.post("/api/system", json={"action": "rm -rf /"}).status_code == 422
     r = TestClient(create_redirect_app(443), base_url="http://matrix.local").get("/callback?code=1", follow_redirects=False)
     assert r.status_code == 301 and r.headers["location"] == "https://matrix.local/callback?code=1"
+
+
+def test_login_page_notices_password_set_over_ssh(tmp_path):
+    a = Auth(tmp_path / "auth.json")
+    with make_client(tmp_path, a) as c:
+        assert "matrixd passwd" in c.get("/login").text
+        Auth(tmp_path / "auth.json").set_password(PW)  # what `matrixd passwd` does
+        assert "matrixd passwd" not in c.get("/login").text

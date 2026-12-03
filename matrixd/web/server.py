@@ -112,6 +112,8 @@ def create_app(
             return RedirectResponse("/", status_code=303)
         html = _page("login.html")
         if auth is not None and not auth.configured:
+            auth.reload()  # the password may just have been set over SSH
+        if auth is not None and not auth.configured:
             html = html.replace("<!--SETUP-->", '<p class="note">Noch kein Passwort gesetzt. Per SSH ausführen:<br>'
                                 '<code>cd /opt/matrixd/current &amp;&amp; /opt/matrixd/venv/bin/python -m matrixd passwd --data-dir /var/lib/matrixd</code></p>')
         return HTMLResponse(html)
