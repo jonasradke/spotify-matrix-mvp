@@ -24,7 +24,10 @@ PREV=$(readlink current 2>/dev/null || true)
 
 echo "==> python dependencies"
 DEPS=$(venv/bin/python -c "import tomllib;print(' '.join(tomllib.load(open('$REL/pyproject.toml','rb'))['project']['dependencies']))")
-venv/bin/pip install -q $DEPS
+# Pillow comes from Debian (python3-pil, matches rgbmatrix's headers); never upgrade it here.
+DEPS=$(echo "$DEPS" | tr ' ' '\n' | grep -vi '^pillow' | tr '\n' ' ')
+venv/bin/pip install -q --upgrade-strategy only-if-needed $DEPS
+venv/bin/python -c "import PIL, rgbmatrix; assert PIL.__file__.startswith('/usr/lib/python3/'), PIL.__file__"
 
 echo "==> switching current -> $REL (previous: ${PREV:-none})"
 ln -sfn "$REL" current.new && mv -T current.new current

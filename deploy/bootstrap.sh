@@ -9,7 +9,7 @@ RGBMATRIX_REF=${RGBMATRIX_REF:-master}
 echo "[1/6] packages"
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
-  git build-essential cmake python3-dev python3-venv curl ca-certificates
+  git build-essential cmake python3-dev python3-venv python3-pil curl ca-certificates
 
 echo "[2/6] service user and folders"
 id matrix &>/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin matrix
@@ -17,7 +17,14 @@ install -d -m 755 "$APP" "$APP/releases"
 install -d -m 750 -o matrix -g matrix "$DATA"
 
 echo "[3/6] python venv"
-[ -x "$APP/venv/bin/python" ] || python3 -m venv "$APP/venv"
+# rgbmatrix compiles against Debian's Pillow headers (python3-pil) and reads Pillow's
+# internal image struct, so the venv must use that same Pillow: system site packages,
+# and never a pip-installed Pillow on top.
+if [ -x "$APP/venv/bin/python" ] && ! grep -q "include-system-site-packages = true" "$APP/venv/pyvenv.cfg"; then
+  rm -rf "$APP/venv"
+fi
+[ -x "$APP/venv/bin/python" ] || python3 -m venv --system-site-packages "$APP/venv"
+"$APP/venv/bin/pip" uninstall -y -q pillow 2>/dev/null || true
 "$APP/venv/bin/pip" install -q --upgrade pip wheel
 
 echo "[4/6] rpi-rgb-led-matrix ($RGBMATRIX_REF)"
