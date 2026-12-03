@@ -1,65 +1,66 @@
-# matrixd
+# Matrix
 
-Daemon for a 128×128 RGB LED matrix (four 64×64 panels) on a Raspberry Pi 4:
-shows the album cover of what's playing on Spotify, otherwise a clock, plus
-messages. Controlled through a German web UI at `https://matrix.local`.
+Shows the album cover of what's playing on Spotify on an RGB LED matrix, a clock
+when nothing plays, and messages. Runs on a Raspberry Pi; everything is set up and
+controlled in the browser at `https://<name>.local` (German UI).
+
+## Install on a new Pi
+
+On a fresh DietPi or Raspberry Pi OS (Bookworm or newer), as root:
+
+```
+curl -fsSL https://raw.githubusercontent.com/jonasradke/spotify-matrix-mvp/main/deploy/install.sh | bash
+```
+
+Then open `https://<hostname>.local` (accept the certificate warning once):
+
+1. The panel shows a 6-digit code: enter it and choose a password.
+2. **Einrichtung → Panel**: pick the panel type.
+3. **Einrichtung → Spotify**: the page walks you through creating the free Spotify
+   app (it shows the exact redirect address to copy), then sign in with Spotify.
+4. Optional: **Einrichtung → Home Assistant** (MQTT). The panel then appears as a
+   device with a light, mode, message, and now-playing sensors.
+
+## Updates
+
+**System → Updates** checks GitHub (`main` by default) and installs with one click,
+or automatically at night. A root systemd job (`deploy/update.sh`) installs, checks
+that the new version starts, and otherwise goes back to the previous one. Updates
+never install an older version than the one running.
+
+Installs of the old version (`main.py` / `web_ui.py`) move over by themselves:
+their update button pulls this code, and `main.py` then installs the new version in
+the background while the old one keeps running. Spotify login, keys, settings and
+the certificate are kept. Progress: `/var/log/matrixd-migrate.log`.
 
 ## Layout
 
 | Path | What |
 |------|------|
 | `matrixd/app.py` | wires everything together on one asyncio loop |
-| `matrixd/scheduler.py` | picks the screen: message > now playing > idle (quiet hours) > off |
-| `matrixd/screens/` | clock, clock + date, message, now playing, off |
-| `matrixd/display/` | compositor (30 fps, crossfades), hardware driver, preview/emulator |
+| `matrixd/scheduler.py` | picks the screen: update > setup code > message > forced mode > music > clock > off |
+| `matrixd/screens/` | clock, date, message, now playing, setup code, update |
+| `matrixd/display/` | compositor (30 fps, crossfades), hardware driver, preview |
 | `matrixd/sources/spotify.py` | OAuth, token storage, adaptive polling, album art |
-| `matrixd/web/` | web UI, JSON API, live preview websocket, login |
-| `matrixd/auth.py` | password hash, session cookies, login rate limit |
-| `deploy/` | Pi bootstrap, deploy with rollback, systemd unit, TLS/sudo setup |
+| `matrixd/mqtt.py` | Home Assistant discovery, state and commands |
+| `matrixd/web/` | web UI, JSON API, live preview websocket, login and setup |
+| `matrixd/auth.py`, `credentials.py` | password, sessions, pairing code; keys entered in the UI |
+| `matrixd/updater.py` | installed version, GitHub check, update request |
+| `matrixd/legacy.py`, `main.py` | move from the old version |
+| `deploy/` | installer, bootstrap, update job, systemd units |
 
-## Run locally (no hardware)
+On the Pi: code in `/opt/matrixd/app` (git checkout), Python environment in
+`/opt/matrixd/venv`, data in `/var/lib/matrixd`. The service runs as root only long
+enough to set up the GPIO and the ports, then as the `matrix` user. `rgbmatrix` is
+built against Debian's `python3-pil`; never pip-install Pillow into the venv.
+
+## Development
 
 ```
 pip install -e .[dev]
-python -m matrixd passwd --data-dir data      # once
-python -m matrixd --emulator --data-dir data  # http://127.0.0.1:8080
+python -m matrixd --emulator --data-dir data    # http://127.0.0.1:8080, code in the log
 pytest
+bash deploy/deploy.sh [host]                    # push HEAD to a panel and install it
 ```
 
-## The Pi
-
-- Hardware: Pi 4, "LED-Matrix Controller" board (hzeller active-3 clone) →
-  `hardware_mapping=regular`. Panels: 2 chained per output, 2 outputs →
-  `chain_length=2`, `parallel=2`; the bottom row is on output 1, so
-  `parallel_reversed=true`. `gpio_slowdown=4`.
-- OS: DietPi (Debian Trixie). Root SSH with keys only.
-- Code in `/opt/matrixd/releases/<sha>`, `/opt/matrixd/current` points to the
-  live one. Data in `/var/lib/matrixd` (settings, Spotify token, web password,
-  TLS certificate, `.env`).
-- `rgbmatrix` is built against Debian's `python3-pil`; the venv uses system site
-  packages and must never get a pip-installed Pillow.
-
-First setup of a fresh card (as root on the Pi, from a copy of `deploy/`):
-
-```
-bash deploy/bootstrap.sh
-```
-
-Deploy the committed `HEAD` from a PC (rolls back if the health check fails):
-
-```
-bash deploy/deploy.sh            # host defaults to matrix.local
-```
-
-Set or change the web password (logs out every session):
-
-```
-ssh -t root@matrix.local "cd /opt/matrixd/current && /opt/matrixd/venv/bin/python -m matrixd passwd --data-dir /var/lib/matrixd"
-```
-
-Spotify: put `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` into
-`/var/lib/matrixd/.env`, restart the service, then "Mit Spotify verbinden" in the
-web UI. The Spotify app must have `https://matrix.local/callback` as redirect URI.
-
-Logs: `journalctl -u matrixd -f`. Plain HTTP for SSH tunnels stays on
-`127.0.0.1:8080` on the Pi.
+Logs on the Pi: `journalctl -u matrixd -f`; updates: `journalctl -u matrixd-update`.

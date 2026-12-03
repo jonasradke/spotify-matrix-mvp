@@ -28,13 +28,17 @@ fail() {
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || fail "Python 3.11+ needed (OS too old)"
 
 echo "--> code"
+# Clone from GitHub, not from the old folder: git refuses to serve a repository owned
+# by another user even with safe.directory. The commit came from there, so it exists.
+URL=$(git -C "$OLD" remote get-url origin) || fail "remote"
+COMMIT=$(git -C "$OLD" rev-parse HEAD) || fail "commit"
 if [ ! -d "$APP/.git" ]; then
   mkdir -p "$ROOT"
-  git clone --quiet --no-hardlinks "$OLD" "$APP" || fail "clone"
+  rm -rf "$APP"
+  git clone --quiet "$URL" "$APP" || fail "clone $URL"
 fi
-git -C "$APP" remote set-url origin "$(git -C "$OLD" remote get-url origin)" || fail "remote"
-COMMIT=$(git -C "$OLD" rev-parse HEAD)
-git -C "$APP" fetch --quiet "$OLD" "$COMMIT" 2>/dev/null || git -C "$APP" fetch --quiet "$OLD" || true
+git -C "$APP" remote set-url origin "$URL"
+git -C "$APP" cat-file -e "$COMMIT^{commit}" 2>/dev/null || git -C "$APP" fetch --quiet origin || fail "fetch"
 git -C "$APP" checkout --quiet --force --detach "$COMMIT" || fail "checkout $COMMIT"
 BRANCH=$(git -C "$OLD" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null | sed 's#^[^/]*/##')
 BRANCH=${BRANCH:-main}
