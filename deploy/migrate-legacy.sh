@@ -11,6 +11,9 @@ APP=$ROOT/app
 DATA=/var/lib/matrixd
 LOG=/var/log/matrixd-migrate.log
 exec >>"$LOG" 2>&1
+# The old checkout belongs to the user the old code ran as (e.g. dietpi): allow git
+# to read it as root despite the different owner.
+git() { command git -c safe.directory='*' "$@"; }
 echo "=== $(date -Is) moving $OLD to matrixd"
 
 fail() {

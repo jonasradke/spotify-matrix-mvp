@@ -67,7 +67,10 @@ def prepare_legacy_code():
     except OSError:
         pass
     os.makedirs(LEGACY_DIR, exist_ok=True)
-    archive = subprocess.Popen(["git", "-C", OLD, "archive", LEGACY_COMMIT] + LEGACY_FILES, stdout=subprocess.PIPE)
+    # The checkout belongs to the user the old code dropped to (e.g. dietpi); we run as
+    # root, which git refuses ("dubious ownership") unless the folder is allowed.
+    archive = subprocess.Popen(["git", "-c", "safe.directory=*", "-C", OLD, "archive", LEGACY_COMMIT] + LEGACY_FILES,
+                               stdout=subprocess.PIPE)
     subprocess.check_call(["tar", "-x", "-C", LEGACY_DIR], stdin=archive.stdout)
     if archive.wait() != 0:
         raise RuntimeError("git archive failed")
