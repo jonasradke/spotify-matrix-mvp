@@ -3,130 +3,164 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b0d">
+<meta name="theme-color" content="#0a0a0a">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Matrix</title>
 <style>
   :root {
-    --bg:#0b0b0d; --card:#151518; --card2:#1c1c20; --line:#26262b; --text:#f4f4f5; --muted:#a1a1aa; --faint:#71717a;
-    --accent:#1ed760; --accent-ink:#04170b; --warn:#fbbf24; --danger:#f87171; --radius:16px;
+    --bg:#0a0a0a; --card:#141414; --card2:#1f1f1f; --field:#0f0f0f; --line:#262626; --control:#3a3a3a;
+    --text:#f5f5f5; --muted:#b4b4b4; --faint:#949494;
+    --accent:#1ed760; --accent-ink:#04170b; --warn:#f5c04a; --danger:#f87171; --radius:16px; --r-control:10px;
   }
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   a { color:var(--accent); }
   [hidden] { display:none !important; }
+  .num { font-variant-numeric:tabular-nums; }
 
   /* layout */
-  header { position:sticky; top:0; z-index:5; background:rgba(11,11,13,.86); backdrop-filter:blur(12px); border-bottom:1px solid var(--line); }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
   .bar { max-width:1080px; margin:0 auto; padding:12px 20px; display:flex; align-items:center; gap:16px; }
   .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; letter-spacing:-.01em; }
   .brand img { width:28px; height:28px; }
   nav.tabs { display:flex; gap:4px; margin-left:auto; }
-  nav.tabs button { background:none; border:0; color:var(--muted); font:600 14px system-ui, sans-serif; padding:8px 12px; border-radius:10px; cursor:pointer; position:relative; }
+  nav.tabs button { background:none; border:0; color:var(--muted); font:600 14px system-ui, sans-serif; padding:8px 12px; border-radius:var(--r-control); cursor:pointer; position:relative; }
+  nav.tabs button:hover { color:var(--text); }
   nav.tabs button[aria-selected=true] { color:var(--text); background:var(--card2); }
   nav.tabs .badge { position:absolute; top:5px; right:4px; width:7px; height:7px; border-radius:50%; background:var(--warn); }
-  main { max-width:1080px; margin:0 auto; padding:20px 20px 96px; }
-  .view { display:grid; gap:18px; }
-  .grid2 { display:grid; gap:18px; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start; }
-  .stack { display:grid; gap:18px; min-width:0; }
+  main { max-width:1080px; margin:0 auto; padding:24px 20px 96px; }
+  .view { display:grid; gap:16px; }
+  .view > h1 { font-size:24px; line-height:1.2; font-weight:650; letter-spacing:-.01em; margin:0 0 4px; }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .grid2 { display:grid; gap:16px; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start; }
+  .stack { display:grid; gap:16px; min-width:0; }
+  .sticky { position:sticky; top:84px; }
   @media (max-width: 860px) {
+    main { padding:16px 16px 96px; }
     .grid2 { grid-template-columns:1fr; }
-    header { backdrop-filter:none; background:var(--bg); }  /* a blurred header would trap the fixed tab bar */
-    nav.tabs { position:fixed; left:0; right:0; bottom:0; margin:0; justify-content:space-around; background:rgba(11,11,13,.94); backdrop-filter:blur(12px);
-               border-top:1px solid var(--line); padding:6px 6px calc(6px + env(safe-area-inset-bottom)); }
-    nav.tabs button { flex:1; padding:10px 4px; font-size:13px; }
+    .desktop-only { display:none !important; }
+    nav.tabs { position:fixed; left:0; right:0; bottom:0; margin:0; justify-content:space-around; background:var(--bg);
+               border-top:1px solid var(--line); padding:6px 6px calc(6px + env(safe-area-inset-bottom)); z-index:10; }
+    nav.tabs button { flex:1; padding:11px 4px; font-size:13px; }
+    .view > h1 { font-size:22px; }
   }
 
   /* cards & controls */
-  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:18px; display:grid; gap:16px; }
-  .card h2 { font-size:16px; margin:0; display:flex; align-items:center; gap:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:20px; display:grid; gap:16px; min-width:0; }
+  .card h2 { font-size:16px; line-height:1.3; margin:0; display:flex; align-items:center; gap:10px; font-weight:650; }
   .card h2 .pill { margin-left:auto; }
-  .sub { color:var(--muted); font-size:13.5px; margin:0; }
+  .sub { color:var(--muted); font-size:14px; margin:0; }
   .row { display:flex; gap:10px; align-items:center; }
+  .row.end { justify-content:flex-end; flex-wrap:wrap; }
   .row > .grow { flex:1; min-width:0; }
-  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  label.field { display:grid; gap:6px; font-size:13px; color:var(--muted); }
+  .row.fill { flex-wrap:wrap; } .row.fill > button { flex:1 1 auto; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px 12px; }
+  label.field { display:grid; gap:6px; font-size:13px; color:var(--muted); font-weight:500; }
   input[type=text], input[type=password], input[type=number], input[type=time], select {
-    background:#0d0d10; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; width:100%; color-scheme:dark; }
+    background:var(--field); color:var(--text); border:1px solid var(--control); border-radius:var(--r-control); padding:0 12px; height:42px;
+    font:inherit; width:100%; color-scheme:dark; }
+  select { padding-right:8px; }
+  input::placeholder { color:var(--faint); }
   input:focus, select:focus { outline:2px solid var(--accent); outline-offset:-1px; border-color:transparent; }
-  input[type=color] { -webkit-appearance:none; appearance:none; width:44px; height:36px; border:1px solid var(--line); border-radius:10px; background:#0d0d10; padding:3px; cursor:pointer; }
-  input[type=color]::-webkit-color-swatch-wrapper { padding:0; } input[type=color]::-webkit-color-swatch { border:0; border-radius:7px; }
-  input[type=range] { width:100%; accent-color:var(--accent); height:28px; }
-  button, .btn { background:var(--accent); color:var(--accent-ink); border:0; border-radius:10px; padding:10px 16px; font:650 14px system-ui, sans-serif;
-                 cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
-  button.secondary, .btn.secondary { background:var(--card2); color:var(--text); border:1px solid var(--line); }
-  button.danger { background:transparent; color:var(--danger); border:1px solid #4a2020; }
-  button:disabled { opacity:.45; cursor:default; }
-  .pill { font-size:12px; font-weight:600; padding:3px 10px; border-radius:99px; background:var(--card2); color:var(--muted); border:1px solid var(--line); white-space:nowrap; }
-  .pill.ok { color:var(--accent); border-color:#1e4d2e; background:#0f2417; }
-  .pill.warn { color:var(--warn); border-color:#4d3d12; background:#241d0a; }
-  .pill.err { color:var(--danger); border-color:#4a2020; background:#241010; }
+  input[type=color] { -webkit-appearance:none; appearance:none; width:44px; height:34px; border:1px solid var(--control); border-radius:var(--r-control); background:var(--field); padding:3px; cursor:pointer; flex:none; }
+  input[type=color]::-webkit-color-swatch-wrapper { padding:0; } input[type=color]::-webkit-color-swatch { border:0; border-radius:6px; }
+  input[type=range] { width:100%; accent-color:var(--accent); height:28px; margin:0; }
+
+  button, .btn { background:var(--card2); color:var(--text); border:1px solid var(--control); border-radius:var(--r-control); height:40px; padding:0 16px;
+                 font:600 14px system-ui, sans-serif; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center;
+                 gap:8px; white-space:nowrap; transition:background .12s, border-color .12s, transform .06s; }
+  button:hover, .btn:hover { background:#2a2a2a; border-color:#4a4a4a; }
+  button:active, .btn:active { transform:scale(.98); }
+  button:focus-visible, .btn:focus-visible, summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  button.primary, .btn.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  button.primary:hover, .btn.primary:hover { background:#3be077; border-color:#3be077; }
+  button.danger { background:transparent; color:var(--danger); border-color:#5a2626; }
+  button.danger:hover { background:#2a1414; border-color:#7a2f2f; }
+  button:disabled { opacity:.5; cursor:default; }
+  .pill { font-size:12px; font-weight:600; line-height:20px; padding:0 9px; border-radius:99px; background:var(--card2); color:var(--muted); white-space:nowrap; }
+  .pill.ok { color:#3fdc7c; background:#11291a; }
+  .pill.warn { color:var(--warn); background:#2b220c; }
+  .pill.err { color:var(--danger); background:#2c1515; }
 
   /* switch */
-  .switch { display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; }
-  .switch input { appearance:none; -webkit-appearance:none; width:44px; height:26px; border-radius:99px; background:#3f3f46; position:relative; flex:none; cursor:pointer; transition:background .15s; margin:0; }
+  .switch { display:flex; align-items:center; justify-content:space-between; gap:16px; cursor:pointer; min-height:28px; }
+  .switch input { appearance:none; -webkit-appearance:none; width:44px; height:26px; border-radius:99px; background:#3a3a3a; position:relative; flex:none; cursor:pointer; transition:background .15s; margin:0; }
   .switch input::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; transition:transform .15s; }
   .switch input:checked { background:var(--accent); }
   .switch input:checked::after { transform:translateX(18px); }
+  .switch input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .setting { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:34px; }
 
   /* segmented */
-  .seg { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; background:#0d0d10; border:1px solid var(--line); border-radius:12px; padding:3px; gap:3px; }
-  .seg button { background:transparent; color:var(--muted); border-radius:9px; padding:8px 6px; font-weight:600; }
-  .seg button[aria-pressed=true] { background:var(--card2); color:var(--text); box-shadow:0 1px 0 rgba(255,255,255,.04) inset; }
+  .seg { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; background:var(--field); border:1px solid var(--line); border-radius:12px; padding:3px; gap:3px; }
+  .seg button { background:transparent; border:0; color:var(--muted); border-radius:9px; height:36px; padding:0 6px; }
+  .seg button:hover { background:#1a1a1a; color:var(--text); }
+  .seg button[aria-pressed=true] { background:var(--card2); color:var(--text); }
 
   /* preview */
   .panel { background:#000; border-radius:var(--radius); padding:12px; border:1px solid var(--line); }
   canvas { width:100%; aspect-ratio:1; display:block; }
-  .live { display:flex; gap:8px; align-items:center; font-size:12.5px; color:var(--muted); margin:10px 4px 0; }
-  .dot { width:8px; height:8px; border-radius:50%; background:#52525b; flex:none; }
-  .dot.on { background:var(--accent); box-shadow:0 0 0 3px rgba(30,215,96,.15); }
+  .live { display:flex; gap:8px; align-items:center; font-size:13px; color:var(--muted); margin:10px 4px 0; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#525252; flex:none; }
+  .dot.on { background:var(--accent); }
 
   /* now playing */
   .np { display:grid; grid-template-columns:96px minmax(0,1fr); gap:16px; align-items:center; }
-  .cover { width:96px; height:96px; border-radius:12px; object-fit:cover; background:#0d0d10; border:1px solid var(--line); display:grid; place-items:center; color:var(--faint); }
-  .title { font-weight:700; font-size:16.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cover { width:96px; height:96px; border-radius:10px; object-fit:cover; background:var(--card2); display:grid; place-items:center; color:var(--faint); }
+  .title { font-weight:650; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .artist { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .progress { height:4px; background:#27272a; border-radius:2px; overflow:hidden; margin-top:12px; }
+  .progress { height:4px; background:#2a2a2a; border-radius:2px; overflow:hidden; margin-top:12px; }
   .progress i { display:block; height:100%; width:0; background:var(--accent); }
-  .times { display:flex; justify-content:space-between; font-size:11.5px; color:var(--faint); margin-top:5px; font-variant-numeric:tabular-nums; }
-  .controls { display:flex; justify-content:center; gap:14px; }
-  .controls button { width:48px; height:48px; border-radius:50%; padding:0; background:var(--card2); color:var(--text); border:1px solid var(--line); }
+  .times { display:flex; justify-content:space-between; font-size:12px; color:var(--faint); margin-top:5px; font-variant-numeric:tabular-nums; }
+  .controls { display:flex; justify-content:center; gap:16px; }
+  .controls button { width:48px; height:48px; border-radius:50%; padding:0; }
   .controls button.main { width:56px; height:56px; background:var(--text); color:#000; border:0; }
+  .controls button.main:hover { background:#fff; }
   .controls svg { width:22px; height:22px; fill:currentColor; }
   .empty { text-align:center; display:grid; gap:12px; justify-items:center; padding:8px 0; }
+  .empty .cover { width:64px; height:64px; }
 
   /* setup steps */
-  .steps { display:grid; gap:12px; counter-reset:step; margin:0; padding:0; list-style:none; }
+  .steps { display:grid; gap:16px; counter-reset:step; margin:0; padding:0; list-style:none; }
   .steps li { display:grid; grid-template-columns:28px minmax(0,1fr); gap:12px; align-items:start; }
-  .steps li::before { counter-increment:step; content:counter(step); width:28px; height:28px; border-radius:50%; background:var(--card2); border:1px solid var(--line);
-                      display:grid; place-items:center; font-weight:700; font-size:13px; color:var(--muted); }
+  .steps li::before { counter-increment:step; content:counter(step); width:28px; height:28px; border-radius:50%; background:var(--card2);
+                      display:grid; place-items:center; font-weight:650; font-size:13px; color:var(--muted); }
   .steps li > div { padding-top:3px; min-width:0; }
-  .steps label.field, .steps .row { margin-top:10px; }
-  .steps .copy { margin:10px 0; }
-  .copy { display:flex; gap:8px; }
-  .copy button { flex:none; }
-  .copy code { flex:1; min-width:0; background:#0d0d10; border:1px solid var(--line); border-radius:10px; padding:9px 12px; font:13px ui-monospace, Consolas, monospace; overflow-x:auto; white-space:nowrap; }
-  .banner { display:flex; gap:14px; align-items:center; background:linear-gradient(135deg, #10291a, #151518 70%); border:1px solid #1e4d2e; border-radius:var(--radius); padding:16px 18px; }
-  .banner .grow { display:grid; gap:2px; }
-  .changes { margin:0; padding-left:18px; color:var(--muted); font-size:13.5px; display:grid; gap:3px; }
-  details > summary { cursor:pointer; color:var(--muted); font-size:13.5px; list-style:none; }
-  details > summary::before { content:"▸ "; } details[open] > summary::before { content:"▾ "; }
-  .kv { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; font-size:13.5px; } .kv dt { color:var(--muted); } .kv dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+  .steps label.field { margin-top:12px; }
+  .steps .row { margin-top:12px; }
+  .copy { display:flex; gap:8px; margin:10px 0; align-items:stretch; }
+  .copy button { flex:none; height:auto; }
+  .copy code { flex:1; min-width:0; background:var(--field); border:1px solid var(--line); border-radius:var(--r-control); padding:9px 12px;
+               font:13px/1.45 ui-monospace, Consolas, monospace; word-break:break-all; }
+  .notice { display:flex; gap:16px; align-items:center; background:var(--card); border:1px solid #3d3313; border-radius:var(--radius); padding:16px 20px; }
+  .notice .grow { display:grid; gap:2px; flex:1; min-width:0; }
+  .changes { margin:0; padding-left:18px; color:var(--muted); font-size:14px; display:grid; gap:4px; }
+  details > summary { cursor:pointer; color:var(--muted); font-size:14px; list-style:none; width:max-content; max-width:100%; }
+  details > summary:hover { color:var(--text); }
+  details > summary::-webkit-details-marker { display:none; }
+  details > summary::before { content:"▸"; display:inline-block; width:1.1em; transition:transform .15s; }
+  details[open] > summary::before { transform:rotate(90deg); }
+  details .inner { display:grid; gap:12px; margin-top:12px; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:8px 16px; font-size:14px; margin:0; }
+  .kv dt { color:var(--muted); } .kv dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .divide { border-top:1px solid var(--line); padding-top:16px; }
 
-  #toast { position:fixed; left:50%; bottom:calc(88px + env(safe-area-inset-bottom)); transform:translate(-50%, 10px); background:#27272a; border:1px solid var(--line); padding:11px 18px;
-           border-radius:12px; font-size:14px; opacity:0; transition:opacity .2s, transform .2s; pointer-events:none; max-width:90vw; z-index:20; }
+  #toast { position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom)); transform:translate(-50%, 10px); background:#262626; border:1px solid #333;
+           padding:11px 18px; border-radius:12px; font-size:14px; opacity:0; transition:opacity .2s, transform .2s; pointer-events:none;
+           width:max-content; max-width:min(90vw, 440px); text-align:center; z-index:20; box-shadow:0 8px 24px rgba(0,0,0,.4); /* floats */ }
   #toast.show { opacity:1; transform:translate(-50%, 0); }
   #toast.err { border-color:#7f1d1d; color:#fecaca; }
   @media (min-width: 861px) { #toast { bottom:28px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
 </style>
 </head>
 <body>
 <header>
   <div class="bar">
     <div class="brand"><img src="/icon.svg" alt="">Matrix</div>
-    <nav class="tabs" role="tablist">
+    <nav class="tabs" role="tablist" aria-label="Bereiche">
       <button role="tab" data-tab="start" aria-selected="true">Start</button>
       <button role="tab" data-tab="display">Anzeige</button>
       <button role="tab" data-tab="setup">Einrichtung<span class="badge" id="setupBadge" hidden></span></button>
@@ -138,16 +172,11 @@
 <main>
   <!-- ============================== START ============================== -->
   <section class="view" data-view="start">
-    <div class="banner" id="setupBanner" hidden>
-      <div class="grow"><b>Fast fertig</b><span class="sub" id="setupBannerText">Verbinde Spotify, damit die Matrix zeigt, was du hörst.</span></div>
-      <button data-goto="setup">Weiter</button>
-    </div>
+    <h1 class="sr-only">Start</h1>
     <div class="grid2">
-      <div class="stack">
-        <div>
-          <div class="panel"><canvas id="c" width="768" height="768" aria-label="Live-Vorschau der Matrix"></canvas></div>
-          <div class="live"><span class="dot" id="liveDot"></span><span id="liveText">Verbinde…</span><span>·</span><span id="screenName">–</span></div>
-        </div>
+      <div>
+        <div class="panel"><canvas id="c" width="768" height="768" aria-label="Live-Vorschau der Matrix"></canvas></div>
+        <div class="live"><span class="dot" id="liveDot"></span><span id="liveText">Verbinde…</span><span aria-hidden="true">·</span><span id="screenName">–</span></div>
       </div>
       <div class="stack">
         <div class="card" id="npCard">
@@ -166,21 +195,21 @@
             <button data-cmd="next" aria-label="Weiter"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
           </div>
           <div class="empty" id="npEmpty">
-            <div class="cover" style="width:72px;height:72px"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
+            <div class="cover"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
             <div><b id="npEmptyTitle">Gerade läuft nichts</b><p class="sub" id="npEmptyText">Spiel etwas auf Spotify ab – die Matrix zeigt dann das Cover.</p></div>
-            <button id="npEmptyAction" data-goto="setup" hidden>Spotify verbinden</button>
+            <button class="primary" id="npEmptyAction" data-goto="setup" hidden>Spotify verbinden</button>
           </div>
         </div>
 
         <div class="card">
-          <h2>Anzeige</h2>
-          <div class="seg" id="modeSeg">
+          <h2>Modus und Helligkeit</h2>
+          <div class="seg" id="modeSeg" role="group" aria-label="Modus">
             <button data-mode="">Automatisch</button><button data-mode="clock">Uhr</button><button data-mode="clock_date">Datum</button><button data-mode="off">Aus</button>
           </div>
           <div class="row">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="#a1a1aa" aria-hidden="true"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5 2 3h-4zm0 20-2-3h4zM2 12l3-2v4zm20 0-3 2v-4z"/></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#b4b4b4" aria-hidden="true"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5 2 3h-4zm0 20-2-3h4zM2 12l3-2v4zm20 0-3 2v-4z"/></svg>
             <input class="grow" id="bri" type="range" min="1" max="100" aria-label="Helligkeit">
-            <span id="briVal" style="width:42px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums"></span>
+            <span id="briVal" class="num" style="width:44px;text-align:right;color:var(--muted)"></span>
           </div>
         </div>
 
@@ -195,8 +224,8 @@
               <option value="10">10 Sekunden</option><option value="30">30 Sekunden</option><option value="60">1 Minute</option><option value="300">5 Minuten</option><option value="1800">30 Minuten</option>
             </select>
             <span class="grow"></span>
-            <button class="secondary" id="msgClear" hidden>Entfernen</button>
-            <button id="msgSend">Anzeigen</button>
+            <button id="msgClear" hidden>Entfernen</button>
+            <button class="primary" id="msgSend">Anzeigen</button>
           </div>
         </div>
       </div>
@@ -205,109 +234,126 @@
 
   <!-- ============================== DISPLAY ============================== -->
   <section class="view" data-view="display" hidden>
+    <h1>Anzeige</h1>
     <div class="grid2">
-      <div class="card">
-        <h2>Wenn Musik läuft</h2>
-        <label class="switch">Fortschrittsbalken anzeigen <input type="checkbox" id="showProg"></label>
-        <label class="switch">Farbe passend zum Cover <input type="checkbox" id="useAccent"></label>
-        <div class="row" id="progColorRow"><span class="grow sub">Farbe des Balkens</span><input type="color" id="progColor" aria-label="Farbe des Balkens"></div>
-      </div>
-      <div class="card">
-        <h2>Wenn keine Musik läuft</h2>
-        <div class="seg" id="idleSeg"><button data-idle="clock">Uhr</button><button data-idle="clock_date">Uhr + Datum</button><button data-idle="off">Aus</button></div>
-        <div class="row"><span class="grow sub">Farbe der Uhr</span><input type="color" id="idleColor" aria-label="Farbe der Uhr"></div>
-        <label class="switch">Nachtruhe (Matrix bleibt dunkel) <input type="checkbox" id="quietOn"></label>
-        <div class="two" id="quietTimes">
-          <label class="field">Von <input type="time" id="qStart"></label>
-          <label class="field">Bis <input type="time" id="qEnd"></label>
+      <div class="stack">
+        <div class="card">
+          <h2>Wenn Musik läuft</h2>
+          <label class="switch">Fortschrittsbalken anzeigen <input type="checkbox" id="showProg"></label>
+          <label class="switch">Balken in der Farbe des Covers <input type="checkbox" id="useAccent"></label>
+          <div class="setting" id="progColorRow"><span>Farbe des Balkens</span><input type="color" id="progColor" aria-label="Farbe des Balkens"></div>
         </div>
+        <div class="card">
+          <h2>Wenn keine Musik läuft</h2>
+          <div class="seg" id="idleSeg" role="group" aria-label="Anzeige ohne Musik"><button data-idle="clock">Uhr</button><button data-idle="clock_date">Uhr + Datum</button><button data-idle="off">Aus</button></div>
+          <div class="setting"><span>Farbe der Uhr</span><input type="color" id="idleColor" aria-label="Farbe der Uhr"></div>
+        </div>
+        <div class="card">
+          <h2>Nachtruhe</h2>
+          <label class="switch">Matrix nachts ausschalten <input type="checkbox" id="quietOn"></label>
+          <div class="two" id="quietTimes">
+            <label class="field">Von <input type="time" id="qStart"></label>
+            <label class="field">Bis <input type="time" id="qEnd"></label>
+          </div>
+        </div>
+      </div>
+      <div class="sticky desktop-only">
+        <div class="panel"><canvas id="c2" width="768" height="768" aria-label="Live-Vorschau der Matrix"></canvas></div>
+        <div class="live"><span>Live-Vorschau – Änderungen sind sofort zu sehen.</span></div>
       </div>
     </div>
   </section>
 
   <!-- ============================== SETUP ============================== -->
   <section class="view" data-view="setup" hidden>
-    <div class="banner" id="hostHint" hidden>
-      <div class="grow"><b>Andere Adresse verwenden</b><span class="sub">Spotify leitet nach der Anmeldung zu <b id="hostHintName"></b> zurück. Öffne die Seite über diese Adresse.</span></div>
+    <h1>Einrichtung</h1>
+    <div class="notice" id="hostHint" hidden>
+      <div class="grow"><b>Bitte über die richtige Adresse öffnen</b><span class="sub">Spotify leitet nach der Anmeldung zu <b id="hostHintName"></b> zurück. Öffne die Einrichtung über diese Adresse.</span></div>
       <a class="btn" id="hostHintLink">Öffnen</a>
     </div>
 
-    <div class="card" id="spotifyCard">
-      <h2><svg width="22" height="22" viewBox="0 0 24 24" fill="#1ed760" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.6.6 0 0 1-.9.2c-2.4-1.5-5.4-1.8-9-1a.6.6 0 1 1-.3-1.2c3.9-.9 7.3-.5 10 1.1.3.2.4.6.2.9zm1.2-2.7a.8.8 0 0 1-1 .3c-2.7-1.7-6.9-2.2-10.2-1.2a.8.8 0 0 1-.4-1.5c3.7-1.1 8.4-.6 11.4 1.3.3.2.4.7.2 1.1zm.1-2.8C14.6 9 9.2 8.8 6.1 9.7a.9.9 0 1 1-.5-1.8c3.6-1.1 9.5-.9 13.3 1.4a.9.9 0 0 1-1 1.6z"/></svg>
-        Spotify <span class="pill" id="spPill">–</span></h2>
-
-      <div id="spLinked" hidden>
-        <div class="row"><p class="sub grow">Die Matrix zeigt jetzt automatisch das Cover von dem, was du auf Spotify hörst.</p></div>
-        <div class="row"><span class="grow"></span><button class="secondary" id="spRelink">Anderes Konto</button><button class="danger" id="spUnlink">Trennen</button></div>
-      </div>
-
-      <div id="spConnect" hidden>
-        <p class="sub">Die Zugangsdaten sind gespeichert. Melde dich jetzt mit deinem Spotify-Konto an.</p>
-        <div class="row"><a class="btn" href="/spotify/login" id="spLoginBtn">Mit Spotify anmelden</a><span class="grow"></span><button class="secondary" id="spEditKeys">Zugangsdaten ändern</button></div>
-      </div>
-
-      <div id="spKeys" hidden>
-        <p class="sub">Spotify verlangt dafür einmalig eine eigene kleine „App“ – das dauert zwei Minuten und ist kostenlos.</p>
-        <ol class="steps">
-          <li><div>Öffne das <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Developer Dashboard</a>, melde dich an und klicke auf <b>Create app</b>.</div></li>
-          <li><div>Name und Beschreibung sind egal (z. B. „Matrix“). Trage bei <b>Redirect URIs</b> genau diese Adresse ein:
-            <div class="copy"><code id="redirectUri"></code><button class="secondary" data-copy="redirectUri">Kopieren</button></div>
-            Wähle bei den APIs <b>Web API</b> aus und speichere.</div></li>
-          <li><div>Öffne die App, gehe auf <b>Settings</b> und kopiere <b>Client ID</b> und <b>Client secret</b> hierher:
-            <label class="field">Client ID <input type="text" id="spId" autocomplete="off" spellcheck="false" placeholder="32 Zeichen"></label>
-            <label class="field">Client secret <input type="password" id="spSecret" autocomplete="off" spellcheck="false" placeholder="32 Zeichen"></label>
-          </div></li>
-          <li><div>Speichern und mit deinem Spotify-Konto anmelden.
-            <div class="row"><button id="spSave">Speichern und anmelden</button><button class="secondary" id="spCancel" hidden>Abbrechen</button></div></div></li>
-        </ol>
-        <details><summary>Ich nutze diese Matrix über eine andere Adresse</summary>
-          <label class="field" style="margin-top:10px">Redirect URI (nur ändern, wenn nötig)
-            <input type="text" id="spRedirect" placeholder="https://matrix.local/callback" spellcheck="false"></label>
-        </details>
-      </div>
-    </div>
-
     <div class="grid2">
-      <div class="card">
-        <h2>Panel <span class="pill" id="panelPill"></span></h2>
-        <label class="field">Bauart
-          <select id="preset">
-            <option value="single64">1 Panel 64×64 (Adafruit-HAT)</option>
-            <option value="quad128">4 Panels 128×128 (Matrix-Controller, 2 Ausgänge)</option>
-            <option value="custom">Eigene Einstellungen</option>
-          </select>
-        </label>
-        <details id="advanced"><summary>Erweiterte Einstellungen</summary>
-          <div class="two" style="margin-top:12px">
-            <label class="field">Zeilen je Panel <input id="m_rows" type="number" min="8" max="128"></label>
-            <label class="field">Spalten je Panel <input id="m_cols" type="number" min="8" max="128"></label>
-            <label class="field">Panels je Kette <input id="m_chain_length" type="number" min="1" max="8"></label>
-            <label class="field">Ketten (parallel) <input id="m_parallel" type="number" min="1" max="3"></label>
-            <label class="field">Belegung
-              <select id="m_hardware_mapping"><option>regular</option><option>adafruit-hat</option><option>adafruit-hat-pwm</option><option>regular-pi1</option></select></label>
-            <label class="field">GPIO-Verzögerung <input id="m_gpio_slowdown" type="number" min="0" max="5"></label>
-            <label class="field">PWM-Bits <input id="m_pwm_bits" type="number" min="1" max="11"></label>
-            <label class="field">PWM-LSB (ns) <input id="m_pwm_lsb_nanoseconds" type="number" min="50" max="3000"></label>
-            <label class="field">Max. Bildrate (0 = aus) <input id="m_limit_refresh_rate_hz" type="number" min="0" max="1000"></label>
-            <label class="switch" style="align-self:end">Ketten tauschen <input type="checkbox" id="m_parallel_reversed"></label>
-          </div>
-          <p class="sub" style="margin-top:10px">Falsche Werte zeigen nur Streifen oder Rauschen – kaputt geht nichts.</p>
-        </details>
-        <div class="row"><span class="grow sub" id="panelDirty"></span><button id="panelSave">Übernehmen</button></div>
+      <div class="card" id="spotifyCard">
+        <h2><svg width="22" height="22" viewBox="0 0 24 24" fill="#1ed760" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.6 14.4a.6.6 0 0 1-.9.2c-2.4-1.5-5.4-1.8-9-1a.6.6 0 1 1-.3-1.2c3.9-.9 7.3-.5 10 1.1.3.2.4.6.2.9zm1.2-2.7a.8.8 0 0 1-1 .3c-2.7-1.7-6.9-2.2-10.2-1.2a.8.8 0 0 1-.4-1.5c3.7-1.1 8.4-.6 11.4 1.3.3.2.4.7.2 1.1zm.1-2.8C14.6 9 9.2 8.8 6.1 9.7a.9.9 0 1 1-.5-1.8c3.6-1.1 9.5-.9 13.3 1.4a.9.9 0 0 1-1 1.6z"/></svg>
+          Spotify <span class="pill" id="spPill">–</span></h2>
+
+        <div id="spLinked" class="stack" hidden>
+          <p class="sub">Die Matrix zeigt automatisch das Cover von dem, was du auf Spotify hörst.</p>
+          <div class="row end"><button id="spRelink">Anderes Konto</button><button class="danger" id="spUnlink">Trennen</button></div>
+        </div>
+
+        <div id="spConnect" class="stack" hidden>
+          <p class="sub">Die Zugangsdaten sind gespeichert. Melde dich jetzt mit deinem Spotify-Konto an.</p>
+          <div class="row" style="flex-wrap:wrap"><a class="btn primary" href="/spotify/login" id="spLoginBtn">Mit Spotify anmelden</a><span class="grow"></span><button id="spEditKeys">Zugangsdaten ändern</button></div>
+        </div>
+
+        <div id="spKeys" class="stack" hidden>
+          <p class="sub">Spotify braucht dafür einmalig eine eigene kleine „App“. Das ist kostenlos und dauert etwa zwei Minuten.</p>
+          <ol class="steps">
+            <li><div>Öffne das <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Developer Dashboard</a>, melde dich an und klicke auf <b>Create app</b>.</div></li>
+            <li><div>Name und Beschreibung sind egal, z. B. „Matrix“. Trage bei <b>Redirect URIs</b> genau diese Adresse ein:
+              <div class="copy"><code id="redirectUri"></code><button data-copy="redirectUri">Kopieren</button></div>
+              Wähle bei den APIs <b>Web API</b> aus und speichere.</div></li>
+            <li><div>Öffne in der App die <b>Settings</b> und kopiere <b>Client ID</b> und <b>Client secret</b> hierher:
+              <label class="field">Client ID <input type="text" id="spId" autocomplete="off" spellcheck="false" placeholder="32 Zeichen"></label>
+              <label class="field">Client secret <input type="password" id="spSecret" autocomplete="off" spellcheck="false" placeholder="32 Zeichen"></label>
+            </div></li>
+            <li><div>Speichern und mit deinem Spotify-Konto anmelden.
+              <div class="row" style="flex-wrap:wrap"><button class="primary" id="spSave">Speichern und anmelden</button><button id="spCancel" hidden>Abbrechen</button></div></div></li>
+          </ol>
+          <details><summary>Ich öffne die Matrix über eine andere Adresse</summary>
+            <div class="inner"><label class="field">Redirect URI (nur ändern, wenn nötig)
+              <input type="text" id="spRedirect" placeholder="https://matrix.local/callback" spellcheck="false"></label></div>
+          </details>
+        </div>
       </div>
 
-      <div class="card">
-        <h2>Home Assistant <span class="pill" id="haPill">Aus</span></h2>
-        <label class="switch">Mit Home Assistant verbinden (MQTT) <input type="checkbox" id="haOn"></label>
-        <div id="haFields" class="stack" style="gap:12px">
-          <div class="two">
-            <label class="field">Server <input type="text" id="haHost" placeholder="homeassistant.local" spellcheck="false"></label>
-            <label class="field">Port <input type="number" id="haPort" min="1" max="65535" placeholder="1883"></label>
-            <label class="field">Benutzer <input type="text" id="haUser" autocomplete="off" spellcheck="false"></label>
-            <label class="field">Passwort <input type="password" id="haPass" autocomplete="new-password"></label>
+      <div class="stack">
+        <div class="card">
+          <h2>Panel <span class="pill num" id="panelPill"></span></h2>
+          <label class="field">Bauart
+            <select id="preset">
+              <option value="single64">1 Panel 64×64 (Adafruit-HAT)</option>
+              <option value="quad128">4 Panels 128×128 (2 Ketten)</option>
+              <option value="custom">Eigene Einstellungen</option>
+            </select>
+          </label>
+          <details id="advanced"><summary>Erweiterte Einstellungen</summary>
+            <div class="inner">
+              <div class="two">
+                <label class="field">Zeilen je Panel <input id="m_rows" type="number" min="8" max="128"></label>
+                <label class="field">Spalten je Panel <input id="m_cols" type="number" min="8" max="128"></label>
+                <label class="field">Panels je Kette <input id="m_chain_length" type="number" min="1" max="8"></label>
+                <label class="field">Ketten (parallel) <input id="m_parallel" type="number" min="1" max="3"></label>
+                <label class="field">Platine
+                  <select id="m_hardware_mapping">
+                    <option value="regular">Standard</option><option value="adafruit-hat">Adafruit-HAT</option>
+                    <option value="adafruit-hat-pwm">Adafruit-HAT (PWM)</option><option value="regular-pi1">Raspberry Pi 1</option></select></label>
+                <label class="field">GPIO-Verzögerung <input id="m_gpio_slowdown" type="number" min="0" max="5"></label>
+                <label class="field">PWM-Bits <input id="m_pwm_bits" type="number" min="1" max="11"></label>
+                <label class="field">PWM-LSB (ns) <input id="m_pwm_lsb_nanoseconds" type="number" min="50" max="3000"></label>
+                <label class="field">Max. Bildrate (0 = aus) <input id="m_limit_refresh_rate_hz" type="number" min="0" max="1000"></label>
+              </div>
+              <label class="switch">Ketten tauschen <input type="checkbox" id="m_parallel_reversed"></label>
+              <p class="sub">Falsche Werte zeigen nur Streifen oder Rauschen – kaputt geht nichts.</p>
+            </div>
+          </details>
+          <div class="row"><span class="grow sub" id="panelDirty"></span><button id="panelSave">Übernehmen</button></div>
+        </div>
+
+        <div class="card">
+          <h2>Home Assistant <span class="pill" id="haPill">Aus</span></h2>
+          <label class="switch">Mit Home Assistant verbinden <input type="checkbox" id="haOn"></label>
+          <div id="haFields" class="stack" style="gap:12px">
+            <div class="two">
+              <label class="field">MQTT-Server <input type="text" id="haHost" placeholder="homeassistant.local" spellcheck="false"></label>
+              <label class="field">Port <input type="number" id="haPort" min="1" max="65535" placeholder="1883"></label>
+              <label class="field">Benutzer <input type="text" id="haUser" autocomplete="off" spellcheck="false"></label>
+              <label class="field">Passwort <input type="password" id="haPass" autocomplete="new-password"></label>
+            </div>
+            <p class="sub">Lege dafür in Home Assistant unter <b>Einstellungen → Personen → Benutzer</b> einen eigenen Benutzer an, z. B. „matrix“. Die Matrix erscheint danach von selbst als Gerät.</p>
+            <div class="row end"><button id="haSave">Speichern</button></div>
           </div>
-          <p class="sub">Tipp: Lege in Home Assistant unter <b>Einstellungen → Personen → Benutzer</b> einen eigenen Benutzer (z. B. „matrix“) an und trage ihn hier ein. Die Matrix erscheint danach automatisch als Gerät.</p>
-          <div class="row"><span class="grow"></span><button id="haSave">Speichern</button></div>
         </div>
       </div>
     </div>
@@ -315,51 +361,53 @@
 
   <!-- ============================== SYSTEM ============================== -->
   <section class="view" data-view="system" hidden>
+    <h1>System</h1>
     <div class="grid2">
-      <div class="stack">
-        <div class="card">
-          <h2>Updates <span class="pill" id="upPill">–</span></h2>
-          <p class="sub" id="upText">Suche nach Updates…</p>
-          <ul class="changes" id="upChanges" hidden></ul>
-          <div class="row"><button class="secondary" id="upCheck">Nach Updates suchen</button><span class="grow"></span><button id="upInstall" hidden>Jetzt aktualisieren</button></div>
-          <label class="switch">Updates automatisch nachts installieren <input type="checkbox" id="autoUp"></label>
-          <details><summary>Update-Kanal</summary>
-            <label class="field" style="margin-top:10px">Branch auf GitHub <input type="text" id="branch" spellcheck="false" placeholder="main"></label>
-            <p class="sub" style="margin-top:6px">Nur zum Testen ändern. Standard ist <b>main</b>.</p>
-          </details>
-        </div>
-        <div class="card">
-          <h2>Passwort ändern</h2>
-          <label class="field">Aktuelles Passwort <input type="password" id="pwOld" autocomplete="current-password"></label>
-          <div class="two">
-            <label class="field">Neues Passwort <input type="password" id="pwNew" autocomplete="new-password" minlength="8"></label>
-            <label class="field">Wiederholen <input type="password" id="pwNew2" autocomplete="new-password" minlength="8"></label>
+      <div class="card">
+        <h2>Updates <span class="pill" id="upPill">–</span></h2>
+        <p class="sub" id="upText">Suche nach Updates…</p>
+        <ul class="changes" id="upChanges" hidden></ul>
+        <div class="row" style="flex-wrap:wrap"><button class="primary" id="upInstall" hidden>Jetzt aktualisieren</button><button id="upCheck">Nach Updates suchen</button></div>
+        <label class="switch divide">Updates nachts automatisch installieren <input type="checkbox" id="autoUp"></label>
+        <details><summary>Update-Kanal</summary>
+          <div class="inner">
+            <label class="field">Branch auf GitHub <input type="text" id="branch" spellcheck="false" placeholder="main"></label>
+            <p class="sub">Nur zum Testen ändern. Standard ist <b>main</b>.</p>
           </div>
-          <p class="sub">Danach sind alle anderen Geräte abgemeldet.</p>
-          <div class="row"><span class="grow"></span><button id="pwSave">Passwort ändern</button></div>
-        </div>
+        </details>
       </div>
+
       <div class="stack">
         <div class="card">
-          <h2>Info</h2>
+          <h2>Gerät</h2>
           <dl class="kv">
             <dt>Adresse</dt><dd id="iHost">–</dd>
             <dt>Größe</dt><dd id="iSize">–</dd>
             <dt>Version</dt><dd id="iVer">–</dd>
           </dl>
-        </div>
-        <div class="card">
-          <h2>Neu starten</h2>
-          <div class="row" style="flex-wrap:wrap">
-            <button class="secondary" data-sys="restart">Programm neu starten</button>
-            <button class="danger" data-sys="reboot">Pi neu starten</button>
+          <div class="row divide fill">
+            <button data-sys="restart">Programm neu starten</button>
+            <button data-sys="reboot">Pi neu starten</button>
             <button class="danger" data-sys="poweroff">Ausschalten</button>
           </div>
         </div>
-        <form method="post" action="/logout" class="card" style="gap:10px">
-          <h2>Abmelden</h2>
-          <div class="row"><span class="grow sub">Auf diesem Gerät abmelden.</span><button class="secondary" type="submit">Abmelden</button></div>
-        </form>
+
+        <div class="card">
+          <h2>Zugang</h2>
+          <details id="pwBox"><summary>Passwort ändern</summary>
+            <div class="inner">
+              <label class="field">Aktuelles Passwort <input type="password" id="pwOld" autocomplete="current-password"></label>
+              <div class="two">
+                <label class="field">Neues Passwort <input type="password" id="pwNew" autocomplete="new-password" minlength="8"></label>
+                <label class="field">Wiederholen <input type="password" id="pwNew2" autocomplete="new-password" minlength="8"></label>
+              </div>
+              <div class="row"><span class="grow sub">Andere Geräte werden danach abgemeldet.</span><button id="pwSave">Speichern</button></div>
+            </div>
+          </details>
+          <form method="post" action="/logout" class="row divide">
+            <span class="grow sub">Auf diesem Gerät abmelden.</span><button type="submit">Abmelden</button>
+          </form>
+        </div>
       </div>
     </div>
   </section>
@@ -399,15 +447,18 @@ function showTab(name) {
   all('nav.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
   all('[data-view]').forEach(v => v.hidden = v.dataset.view !== name);
   if (location.hash !== '#' + name) history.replaceState(null, '', name === 'start' ? location.pathname : '#' + name);
+  if (name === 'display') $('c2').getContext('2d').drawImage($('c'), 0, 0);
   if (name === 'setup') loadSetup();
   if (name === 'system') loadUpdate();
   window.scrollTo({ top: 0 });
 }
+const TABS = ['start', 'display', 'setup', 'system'];
 all('nav.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+window.addEventListener('hashchange', () => { const t = location.hash.slice(1); showTab(TABS.includes(t) ? t : 'start'); });
 document.addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) showTab(g.dataset.goto); });
 
 /* ---------- live preview ---------- */
-const canvas = $('c'), g = canvas.getContext('2d');
+const canvas = $('c'), g = canvas.getContext('2d'), canvas2 = $('c2'), g2 = canvas2.getContext('2d');
 let W = 64, H = 64;
 function draw(buf) {
   const px = new Uint8Array(buf), s = canvas.width / Math.max(W, H), r = s * 0.42;
@@ -417,6 +468,7 @@ function draw(buf) {
     g.fillStyle = (R | G | B) ? `rgb(${R},${G},${B})` : '#0b0b0b';
     g.beginPath(); g.arc(x * s + s / 2, y * s + s / 2, r, 0, 6.2832); g.fill();
   }
+  if (canvas2.offsetParent) g2.drawImage(canvas, 0, 0);
 }
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/preview`);
@@ -526,9 +578,7 @@ function renderSpotifyState(sp) {
   $('spKeys').hidden = !(sp === 'unconfigured' || editingKeys);
   $('spCancel').hidden = !configured;
   const needsSetup = sp === 'unconfigured' || sp === 'unlinked' || sp === 'relink';
-  $('setupBadge').hidden = !needsSetup; $('setupBanner').hidden = !needsSetup;
-  $('setupBannerText').textContent = sp === 'unconfigured' ? 'Verbinde Spotify, damit die Matrix zeigt, was du hörst.'
-    : 'Melde dich noch mit deinem Spotify-Konto an.';
+  $('setupBadge').hidden = !needsSetup;
   $('npEmptyAction').hidden = !needsSetup;
   $('npEmptyTitle').textContent = needsSetup ? 'Spotify ist noch nicht verbunden' : 'Gerade läuft nichts';
   $('npEmptyText').textContent = needsSetup ? 'Danach zeigt die Matrix automatisch das Cover von dem, was du hörst.'
@@ -580,8 +630,9 @@ function loadMatrix(m) {
   for (const k of MATRIX) { const el = $('m_' + k); if (el.type === 'checkbox') el.checked = m[k]; else el.value = m[k]; }
   $('preset').value = presetOf(m); $('advanced').open = $('preset').value === 'custom';
   pill($('panelPill'), `${m.cols * m.chain_length} × ${m.rows * m.parallel}`);
-  $('panelDirty').textContent = '';
+  $('panelDirty').textContent = ''; $('panelSave').classList.remove('primary');
 }
+function markPanelDirty() { $('panelDirty').textContent = 'Die Matrix startet dafür kurz neu.'; $('panelSave').classList.add('primary'); }
 function readMatrix() {
   const m = {};
   for (const k of MATRIX) { const el = $('m_' + k); m[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value; }
@@ -591,10 +642,10 @@ $('preset').onchange = e => {
   const p = PRESETS[e.target.value];
   if (p) for (const [k, v] of Object.entries(p)) { const el = $('m_' + k); if (el.type === 'checkbox') el.checked = v; else el.value = v; }
   else $('advanced').open = true;
-  $('panelDirty').textContent = 'Wird nach dem Übernehmen neu gestartet';
+  markPanelDirty();
 };
 all('#advanced input, #advanced select').forEach(el => el.addEventListener('change', () => {
-  $('preset').value = presetOf(readMatrix()); $('panelDirty').textContent = 'Wird nach dem Übernehmen neu gestartet';
+  $('preset').value = presetOf(readMatrix()); markPanelDirty();
 }));
 $('panelSave').onclick = async () => {
   try { await api('PATCH', '/api/settings', { matrix: readMatrix() }); await api('POST', '/api/system', { action: 'restart' }); } catch { return; }
@@ -683,12 +734,12 @@ all('[data-sys]').forEach(b => b.onclick = async () => {
 /* ---------- start ---------- */
 $('iHost').textContent = location.host;
 const q = new URLSearchParams(location.search);
-if (q.get('spotify')) { toast(q.get('spotify') === 'ok' ? 'Spotify ist verbunden 🎉' : 'Spotify-Anmeldung hat nicht geklappt', q.get('spotify') !== 'ok'); }
+if (q.get('spotify')) { toast(q.get('spotify') === 'ok' ? 'Spotify ist verbunden' : 'Spotify-Anmeldung hat nicht geklappt', q.get('spotify') !== 'ok'); }
 if (q.get('welcome')) toast('Eingerichtet – willkommen!');
 if (q.toString()) history.replaceState(null, '', location.pathname + location.hash);
 refresh().then(() => {
   const tab = location.hash.slice(1);
-  if (['display', 'setup', 'system'].includes(tab)) showTab(tab);
+  if (TABS.includes(tab) && tab !== 'start') showTab(tab);
   else if (q.get('welcome') && S && S.spotify === 'unconfigured') showTab('setup');
 });
 pollNow();
