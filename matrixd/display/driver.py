@@ -15,6 +15,18 @@ from PIL import Image
 from ..config import MatrixSettings
 
 
+def reverse_bands(frame: Image.Image, band: int) -> Image.Image:
+    """Reverse the order of horizontal bands of ``band`` rows (one band per output).
+
+    Used when the panel rows are wired to the outputs bottom-up.
+    """
+    out = Image.new(frame.mode, frame.size)
+    n = frame.height // band
+    for i in range(n):
+        out.paste(frame.crop((0, i * band, frame.width, (i + 1) * band)), (0, (n - 1 - i) * band))
+    return out
+
+
 class Driver(Protocol):
     width: int
     height: int
@@ -108,10 +120,14 @@ class HardwareDriver:
         self._canvas = self._matrix.CreateFrameCanvas()
         self.width = self._matrix.width
         self.height = self._matrix.height
+        self._band = cfg.rows if cfg.parallel_reversed and cfg.parallel > 1 else 0
 
     def show(self, frame: Image.Image, brightness: int) -> None:
+        frame = frame.convert("RGB")
+        if self._band:
+            frame = reverse_bands(frame, self._band)
         self._canvas.brightness = max(1, min(100, brightness))
-        self._canvas.SetImage(frame.convert("RGB"))
+        self._canvas.SetImage(frame)
         self._canvas = self._matrix.SwapOnVSync(self._canvas)
 
     def clear(self) -> None:

@@ -23,12 +23,14 @@ class NowPlayingScreen(Screen):
         img = self.blank(ctx)
         if pb is not None:  # art still loading or missing: show the title as text
             draw = ImageDraw.Draw(img)
-            title = [(l, (255, 255, 255)) for l in wrap(pb.track.upper(), ctx.width - 2)[:4]]
-            artist = [(l, (150, 150, 150)) for l in wrap(pb.artist.upper(), ctx.width - 2)[:2]]
+            k = ctx.scale
+            title = [(l, (255, 255, 255)) for l in wrap(pb.track.upper(), ctx.width - 2, k)[:4]]
+            artist = [(l, (150, 150, 150)) for l in wrap(pb.artist.upper(), ctx.width - 2, k)[:2]]
             lines = title + artist
-            y = max(0, (ctx.height - (len(lines) * LINE_H - 2)) // 2)
+            line_h = LINE_H * k
+            y = max(0, (ctx.height - (len(lines) * line_h - 2 * k)) // 2)
             for i, (line, color) in enumerate(lines):
-                fonts.draw_centered(draw, ctx.width, y + i * LINE_H, line, color)
+                fonts.draw_centered(draw, ctx.width, y + i * line_h, line, color, scale=k)
             return f"text:{pb.track_id}", img
         return "empty", img
 
@@ -54,18 +56,19 @@ class NowPlayingScreen(Screen):
         display = ctx.settings.display
         if pb is not None and display.show_progress and pb.duration_ms > 0:
             color = pb.accent if (display.progress_use_accent and pb.accent) else hex_rgb(display.progress_color)
-            self._draw_progress(frame, pb.progress_at(ctx.t) / pb.duration_ms, color)
+            self._draw_progress(frame, pb.progress_at(ctx.t) / pb.duration_ms, color, ctx.scale)
         return frame
 
     @staticmethod
-    def _draw_progress(img: Image.Image, fraction: float, color: tuple[int, int, int]) -> None:
-        w, y = img.width, img.height - 1
+    def _draw_progress(img: Image.Image, fraction: float, color: tuple[int, int, int], thickness: int = 1) -> None:
+        w = img.width
         exact = max(0.0, min(1.0, fraction)) * w
         full = int(exact)
         px = img.load()
-        for x in range(full):
-            px[x, y] = color
-        if full < w:  # partially lit last pixel -> sub-pixel smooth movement
-            part = exact - full
-            bg = px[full, y]
-            px[full, y] = tuple(int(b + (c - b) * part) for b, c in zip(bg, color))
+        for y in range(img.height - thickness, img.height):
+            for x in range(full):
+                px[x, y] = color
+            if full < w:  # partially lit last pixel -> sub-pixel smooth movement
+                part = exact - full
+                bg = px[full, y]
+                px[full, y] = tuple(int(b + (c - b) * part) for b, c in zip(bg, color))

@@ -42,7 +42,7 @@ async def run(opts: Options) -> None:
     state = AppState()
 
     cfg = store.current.matrix
-    preview = EmulatorDriver(cfg.cols * cfg.chain_length, cfg.rows * cfg.parallel)
+    preview = EmulatorDriver(cfg.width, cfg.height)
     preview.bind_loop(asyncio.get_running_loop())
     if opts.emulator:
         driver = preview

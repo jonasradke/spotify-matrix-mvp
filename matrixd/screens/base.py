@@ -18,6 +18,11 @@ class RenderContext:
     settings: Settings
     state: AppState
 
+    @property
+    def scale(self) -> int:
+        """1 on a 64 px panel, 2 on 128 px: multiply font and line sizes by this."""
+        return max(1, min(self.width, self.height) // 64)
+
 
 def hex_rgb(value: str) -> tuple[int, int, int]:
     v = value.lstrip("#")

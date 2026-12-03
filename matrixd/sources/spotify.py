@@ -200,7 +200,7 @@ class SpotifyClient:
             raise httpx.HTTPStatusError(f"Spotify {cmd}: {r.status_code}", request=r.request, response=r)
 
 
-def parse_playback(data: dict | None, fetched_at: float) -> Playback | None:
+def parse_playback(data: dict | None, fetched_at: float, min_size: int = 64) -> Playback | None:
     """Turn a /me/player response into a Playback, or None if nothing is loaded."""
     if not data or not data.get("item"):
         return None
@@ -215,7 +215,7 @@ def parse_playback(data: dict | None, fetched_at: float) -> Playback | None:
         album = (item.get("album") or {}).get("name", "")
     # Smallest image that is still at least 64 px; largest one for the web UI.
     by_size = sorted(images, key=lambda i: i.get("width") or 0)
-    small = next((i for i in by_size if (i.get("width") or 0) >= 64), by_size[-1] if by_size else None)
+    small = next((i for i in by_size if (i.get("width") or 0) >= min_size), by_size[-1] if by_size else None)
     large = by_size[-1] if by_size else None
     playing = bool(data.get("is_playing"))
     return Playback(
@@ -295,7 +295,7 @@ class SpotifySource:
         self._errors = 0
         self.state.spotify_status = "ok"
         t = self.clock()
-        new = parse_playback(data, t)
+        new = parse_playback(data, t, max(self.art.size))
         old = self.state.playback
         if new is not None:
             if old is not None:

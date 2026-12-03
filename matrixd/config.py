@@ -93,17 +93,28 @@ class IdleSettings:
 class MatrixSettings:
     """Hardware options. Changes need a restart of the daemon."""
 
+    # Defaults match this panel: four 64x64 panels, two chained on each of two
+    # outputs of an "active-3" style board ("Raspberry Pi LED-Matrix Controller").
     rows: int = 64
     cols: int = 64
-    chain_length: int = 1
-    parallel: int = 1
-    hardware_mapping: str = "adafruit-hat-pwm"
-    # Defaults are the values the old MVP shipped with on this panel.
-    gpio_slowdown: int = 1
+    chain_length: int = 2
+    parallel: int = 2
+    hardware_mapping: str = "regular"
+    # The bottom panel row is on output 1, so the image halves are swapped.
+    parallel_reversed: bool = True
+    gpio_slowdown: int = 4  # verified clean on the Pi 4 (2026-12-03)
     pwm_bits: int = 11
-    pwm_lsb_nanoseconds: int = 75
-    limit_refresh_rate_hz: int = 165  # 0 = unlimited
+    pwm_lsb_nanoseconds: int = 130
+    limit_refresh_rate_hz: int = 0  # 0 = unlimited
     show_refresh_rate: bool = False
+
+    @property
+    def width(self) -> int:
+        return self.cols * self.chain_length
+
+    @property
+    def height(self) -> int:
+        return self.rows * self.parallel
 
     @classmethod
     def from_dict(cls, d: dict) -> "MatrixSettings":
@@ -114,6 +125,7 @@ class MatrixSettings:
             chain_length=_int(d.get("chain_length"), x.chain_length, 1, 8),
             parallel=_int(d.get("parallel"), x.parallel, 1, 3),
             hardware_mapping=_choice(d.get("hardware_mapping"), x.hardware_mapping, HARDWARE_MAPPINGS),
+            parallel_reversed=_bool(d.get("parallel_reversed"), x.parallel_reversed),
             gpio_slowdown=_int(d.get("gpio_slowdown"), x.gpio_slowdown, 0, 5),
             pwm_bits=_int(d.get("pwm_bits"), x.pwm_bits, 1, 11),
             pwm_lsb_nanoseconds=_int(d.get("pwm_lsb_nanoseconds"), x.pwm_lsb_nanoseconds, 50, 3000),

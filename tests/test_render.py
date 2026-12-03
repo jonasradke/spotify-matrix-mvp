@@ -117,3 +117,32 @@ def test_api_and_preview_stream(tmp_path):
         with client.websocket_connect("/ws/preview") as ws:
             assert ws.receive_json() == {"width": 64, "height": 64}
             assert len(ws.receive_bytes()) == 64 * 64 * 3
+
+
+def test_reverse_bands_swaps_output_halves():
+    from PIL import Image
+
+    from matrixd.display.driver import reverse_bands
+
+    img = Image.new("RGB", (4, 4))
+    img.paste((255, 0, 0), (0, 0, 4, 2))  # top half red
+    out = reverse_bands(img, 2)
+    assert out.getpixel((0, 3)) == (255, 0, 0) and out.getpixel((0, 0)) == (0, 0, 0)
+
+
+def test_screens_scale_to_128(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    c = RenderContext(128, 128, NOW, 0.0, store.current, AppState(message=Message("Hallo Welt", until=1e9)))
+    assert c.scale == 2
+    for key in ("clock", "clock_date", "message"):
+        img = default_screens()[key].render(c)
+        l, t, r, b = img.getbbox()
+        assert l >= 0 and r <= 128 and t >= 0 and b <= 128
+        assert r - l > 64, key  # actually uses the bigger panel
+
+
+def test_default_matrix_matches_panel():
+    from matrixd.config import MatrixSettings
+
+    m = MatrixSettings()
+    assert (m.width, m.height, m.hardware_mapping, m.parallel_reversed) == (128, 128, "regular", True)
