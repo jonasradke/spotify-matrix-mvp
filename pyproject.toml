@@ -1,7 +1,7 @@
 [project]
 name = "matrixd"
 version = "0.1.0"
-description = "Spotify / Home Assistant display daemon for a 64x64 RGB LED matrix"
+description = "Spotify / Home Assistant display for RGB LED matrix panels"
 requires-python = ">=3.11"
 dependencies = [
     "pillow>=11",
@@ -9,6 +9,7 @@ dependencies = [
     "uvicorn>=0.30",
     "websockets>=13",
     "httpx>=0.27",
+    "aiomqtt>=2.3",
 ]
 
 [project.optional-dependencies]
