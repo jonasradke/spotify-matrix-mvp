@@ -16,6 +16,10 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
+from .fonts import FAMILIES as _FONTS
+
+FONT_FAMILIES = tuple(_FONTS)
+
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 IDLE_MODES = ("off", "clock", "clock_date")
@@ -58,6 +62,7 @@ class DisplaySettings:
     show_progress: bool = True
     progress_color: str = "#1ED760"
     progress_use_accent: bool = False  # use the album's accent colour instead
+    font: str = "modern"  # one of fonts.FAMILIES
 
     @classmethod
     def from_dict(cls, d: dict) -> "DisplaySettings":
@@ -67,6 +72,7 @@ class DisplaySettings:
             show_progress=_bool(d.get("show_progress"), x.show_progress),
             progress_color=_color(d.get("progress_color"), x.progress_color),
             progress_use_accent=_bool(d.get("progress_use_accent"), x.progress_use_accent),
+            font=_choice(d.get("font"), x.font, FONT_FAMILIES),
         )
 
 

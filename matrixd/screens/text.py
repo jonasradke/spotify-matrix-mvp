@@ -1,20 +1,19 @@
-"""Word-wrapping for the pixel font."""
+"""Word-wrapping for the pixel fonts."""
 
 from .. import fonts
 
-LINE_H = fonts.HEIGHT + 2
 
-
-def wrap(text: str, width: int, scale: int = 1) -> list[str]:
+def wrap(text: str, width: int, font: fonts.Font | None = None) -> list[str]:
     """Word-wrap to the pixel width; words longer than a line are split."""
-    width //= scale
+    f = font or fonts.get(1)
+    w = lambda s: fonts.text_width(s, font=f)
     lines: list[str] = []
     for paragraph in text.splitlines() or [""]:
         line = ""
         for word in paragraph.split():
-            while fonts.text_width(word) > width:  # hard-break long words
+            while w(word) > width:  # hard-break long words
                 cut = len(word)
-                while cut > 1 and fonts.text_width(word[:cut]) > width:
+                while cut > 1 and w(word[:cut]) > width:
                     cut -= 1
                 if line:
                     lines.append(line)
@@ -22,7 +21,7 @@ def wrap(text: str, width: int, scale: int = 1) -> list[str]:
                 lines.append(word[:cut])
                 word = word[cut:]
             candidate = f"{line} {word}" if line else word
-            if fonts.text_width(candidate) <= width:
+            if w(candidate) <= width:
                 line = candidate
             else:
                 lines.append(line)

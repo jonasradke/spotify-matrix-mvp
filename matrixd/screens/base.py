@@ -42,3 +42,45 @@ class Screen:
     @staticmethod
     def blank(ctx: RenderContext) -> Image.Image:
         return Image.new("RGB", (ctx.width, ctx.height))
+
+
+def ease(x: float) -> float:
+    """Smoothstep 0..1: starts and ends gently, so fades have no hard edges."""
+    x = max(0.0, min(1.0, x))
+    return x * x * (3 - 2 * x)
+
+
+class Crossfade:
+    """Blends from the previous content to the new one whenever ``key`` changes."""
+
+    def __init__(self, seconds: float) -> None:
+        self.seconds = seconds
+        self._key: object = None
+        self._shown: Image.Image | None = None
+        self._prev: Image.Image | None = None
+        self._since = 0.0
+        self._last_t: float | None = None
+
+    def apply(self, key: object, img: Image.Image, t: float) -> Image.Image:
+        if self._last_t is not None and t - self._last_t > 0.5:
+            self._shown = self._prev = None  # was not on screen: start fresh, no fade from stale content
+        self._last_t = t
+        if key != self._key:
+            if self._shown is not None:
+                self._prev = self._shown  # mid-fade: continue from what was on screen
+            self._key, self._since = key, t
+        out = img
+        if self._prev is not None:
+            a = (t - self._since) / self.seconds
+            if a >= 1 or self._prev.size != img.size:
+                self._prev = None
+            else:
+                out = Image.blend(self._prev, img, ease(a))
+        self._shown = out
+        return out
+
+
+def approach(current: float, target: float, rate: float, dt: float) -> float:
+    """Move ``current`` toward ``target`` by at most ``rate * dt`` (for smooth dimming)."""
+    step = rate * max(0.0, dt)
+    return target if abs(target - current) <= step else current + step * (1 if target > current else -1)

@@ -18,33 +18,33 @@ class SetupScreen(Screen):
         draw = ImageDraw.Draw(img)
         k = ctx.scale
         code = ctx.state.pairing_code or "------"
-        big = 2 * k
-        digit_h = fonts.HEIGHT * big
+        label = fonts.get(k)
         gap = 4 * k
-        label_h = fonts.HEIGHT * k
-        total = label_h + gap + digit_h * 2 + gap
+        big = fonts.fit("888", ctx.width - 8 * k, (ctx.height - label.cap - 3 * gap) // 2, spacing=3 * k)
+        total = label.cap + gap + big.cap * 2 + gap
         y = max(0, (ctx.height - total) // 2)
-        fonts.draw_centered(draw, ctx.width, y, "CODE", GREY, scale=k)
-        y += label_h + gap
-        fonts.draw_centered(draw, ctx.width, y, code[:3], GREEN, scale=big, spacing=2)
-        y += digit_h + gap
-        fonts.draw_centered(draw, ctx.width, y, code[3:], GREEN, scale=big, spacing=2)
+        fonts.draw_centered(draw, ctx.width, y, "Code", GREY, font=label)
+        y += label.cap + gap
+        fonts.draw_centered(draw, ctx.width, y, code[:3], GREEN, spacing=3 * k, font=big)
+        y += big.cap + gap
+        fonts.draw_centered(draw, ctx.width, y, code[3:], GREEN, spacing=3 * k, font=big)
         return img
 
 
 class UpdatingScreen(Screen):
-    """'UPDATE' with a running dot, shown while an update installs."""
+    """'Update' with a running dot, shown while an update installs."""
 
     def render(self, ctx: RenderContext) -> Image.Image:
         img = self.blank(ctx)
         draw = ImageDraw.Draw(img)
         k = ctx.scale
-        y = (ctx.height - fonts.HEIGHT * k) // 2 - 3 * k
-        fonts.draw_centered(draw, ctx.width, y, "UPDATE", WHITE, scale=k)
+        f = fonts.get(k + 1)
+        y = (ctx.height - f.cap) // 2 - 3 * k
+        fonts.draw_centered(draw, ctx.width, y, "Update", WHITE, font=f)
         dots = 5
         size, step = 2 * k, 5 * k
         x0 = (ctx.width - (dots * step - (step - size))) // 2
-        top = y + fonts.HEIGHT * k + 5 * k
+        top = y + f.cap + f.descent + 4 * k
         lit = int(ctx.t * 4) % dots
         for i in range(dots):
             x = x0 + i * step
@@ -74,21 +74,22 @@ class HelloScreen(Screen):
             draw.rectangle((x, y, x + dot - 1, y + dot - 1), fill=GREEN if on else (24, 24, 24))
         if t < 1.3:
             return img
-        text = ctx.state.web_host.upper()
+        text = ctx.state.web_host
+        f = fonts.get(k)
         y = y0 + size + 10 * k
-        w = fonts.text_width(text, scale=k)
+        w = fonts.text_width(text, font=f)
         name, dot_, rest = text.partition(".")
         lines = [name, dot_ + rest] if rest else [text]
         if w <= ctx.width - 4 * k:
-            fonts.draw_centered(draw, ctx.width, y, text, WHITE, scale=k)
-        elif len(lines) == 2 and all(fonts.text_width(l, scale=k) <= ctx.width - 4 * k for l in lines):
-            y -= 3 * k  # e.g. MATRIX / .LOCAL
-            fonts.draw_centered(draw, ctx.width, y, lines[0], WHITE, scale=k)
-            fonts.draw_centered(draw, ctx.width, y + (fonts.HEIGHT + 3) * k, lines[1], GREY, scale=k)
+            fonts.draw_centered(draw, ctx.width, y, text, WHITE, font=f)
+        elif len(lines) == 2 and all(fonts.text_width(l, font=f) <= ctx.width - 4 * k for l in lines):
+            y -= 3 * k  # e.g. matrix / .local
+            fonts.draw_centered(draw, ctx.width, y, lines[0], WHITE, font=f)
+            fonts.draw_centered(draw, ctx.width, y + f.line_height, lines[1], GREY, font=f)
         else:
             loop = w + 16 * k
             x = ctx.width - int((t - 1.3) * 18 * k) % (loop + ctx.width)
-            fonts.draw_text(draw, (x, y), text, WHITE, scale=k)
+            fonts.draw_text(draw, (x, y), text, WHITE, font=f)
         return img
 
 

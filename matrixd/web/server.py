@@ -28,7 +28,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, 
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from .. import __version__
+from .. import __version__, fonts
 from .. import spotify_app as spotify_app_module
 from ..auth import COOKIE, SESSION_DAYS, Auth, LoginLimiter, Pairing
 from ..config import SettingsStore
@@ -246,6 +246,16 @@ def create_app(
                 "frames": compositor.frames_rendered if compositor else None}
 
     # --- API -------------------------------------------------------------------
+
+    @app.get("/api/fonts", dependencies=user)
+    def list_fonts() -> list[dict]:
+        return [{"id": k, "name": v} for k, v in fonts.FAMILIES.items()]
+
+    @app.get("/api/fonts/{fam}.png", dependencies=user)
+    def font_sample(fam: str) -> Response:
+        if fam not in fonts.FAMILIES:
+            raise HTTPException(404, "Unbekannte Schrift")
+        return Response(_font_sample(fam), media_type="image/png", headers={"Cache-Control": "max-age=86400"})
 
     @app.get("/api/state", dependencies=user)
     def get_state() -> dict:
@@ -544,3 +554,26 @@ def create_redirect_app(https_port: int) -> FastAPI:
         return RedirectResponse(f"https://{host}{port}/{path}{query}", status_code=301)
 
     return app
+
+
+def _font_sample(fam: str, size: int = 64) -> bytes:
+    """A 64x64 frame in the given font: time, date and a line of text, as the panel shows them."""
+    import io
+
+    from PIL import Image, ImageDraw
+
+    from ..screens.clock import time_font
+
+    img = Image.new("RGB", (size, size))
+    d = ImageDraw.Draw(img)
+    big, sp = time_font(size, 26, fam=fam)  # explicit family: never touch the panel's active one
+    small = fonts.get(1, fam)
+    y = 6
+    fonts.draw_centered(d, size, y, "21:47", (30, 215, 96), spacing=sp, font=big)
+    y += big.cap + 7
+    fonts.draw_centered(d, size, y, "Fr 04.12.", (18, 129, 58), font=small)
+    y += small.line_height + 3
+    fonts.draw_centered(d, size, y, "Hallo Welt", (230, 230, 230), font=small)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()

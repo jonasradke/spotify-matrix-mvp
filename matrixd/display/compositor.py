@@ -15,15 +15,18 @@ from typing import Callable
 
 from PIL import Image
 
+from .. import fonts
 from ..config import SettingsStore
 from ..scheduler import choose_screen
 from ..screens import RenderContext, Screen
+from ..screens.base import approach, ease
 from ..state import AppState
 from .driver import Driver
 
 log = logging.getLogger(__name__)
 
-FADE_SECONDS = 0.4
+FADE_SECONDS = 0.6  # crossfade between screens (eased)
+BRIGHTNESS_RATE = 120.0  # percent per second: brightness changes glide instead of jumping
 
 
 class Compositor:
@@ -49,6 +52,8 @@ class Compositor:
         self._last_pushed: tuple[bytes, int] | None = None
         self._stop = asyncio.Event()
         self.frames_rendered = 0
+        self._brightness: float | None = None
+        self._bri_t = 0.0
 
     def stop(self) -> None:
         self._stop.set()
@@ -66,6 +71,7 @@ class Compositor:
                 self._fade_from = self._last_frame
                 self._fade_start = t
             self.current_key = key
+        fonts.use(settings.display.font)
         ctx = RenderContext(self.driver.width, self.driver.height, now, t, settings, self.state)
         frame = self.screens[key].render(ctx)
         if self._fade_from is not None:
@@ -73,10 +79,20 @@ class Compositor:
             if alpha >= 1:
                 self._fade_from = None
             else:
-                frame = Image.blend(self._fade_from, frame, max(0.0, alpha))
+                frame = Image.blend(self._fade_from, frame, ease(alpha))
         self._last_frame = frame
         self.frames_rendered += 1
         return frame
+
+    def brightness_at(self, t: float) -> int:
+        """The panel brightness, gliding toward the setting."""
+        target = float(self.store.current.display.brightness)
+        if self._brightness is None:
+            self._brightness = target
+        else:
+            self._brightness = approach(self._brightness, target, BRIGHTNESS_RATE, t - self._bri_t)
+        self._bri_t = t
+        return round(self._brightness)
 
     async def run(self) -> None:
         period = 1 / self.fps
@@ -85,7 +101,7 @@ class Compositor:
             t = time.monotonic()
             try:
                 frame = self.render_frame(t)
-                brightness = self.store.current.display.brightness
+                brightness = self.brightness_at(t)
                 key = (frame.tobytes(), brightness)
                 if key != self._last_pushed:  # unchanged frames stay on the panel as-is
                     await asyncio.to_thread(self.driver.show, frame, brightness)

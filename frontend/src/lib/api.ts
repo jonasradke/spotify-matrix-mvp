@@ -1,5 +1,14 @@
 import { toast } from "sonner"
 
+/** The panel's pixel fonts (matrixd/fonts.py FAMILIES). */
+export const FONTS = [
+  { id: "modern", name: "Modern" },
+  { id: "terminal", name: "Terminal" },
+  { id: "terminal_bold", name: "Terminal fett" },
+  { id: "classic", name: "Klassisch" },
+] as const
+export type FontFamily = (typeof FONTS)[number]["id"]
+
 export type MatrixSettings = {
   rows: number
   cols: number
@@ -16,7 +25,7 @@ export type MatrixSettings = {
 }
 
 export type Settings = {
-  display: { brightness: number; show_progress: boolean; progress_color: string; progress_use_accent: boolean }
+  display: { brightness: number; show_progress: boolean; progress_color: string; progress_use_accent: boolean; font: FontFamily }
   idle: { mode: "off" | "clock" | "clock_date"; color: string; quiet_start: string; quiet_end: string }
   matrix: MatrixSettings
   system: { name: string; onboarded: boolean; auto_update: boolean; update_hour: number; branch: string }

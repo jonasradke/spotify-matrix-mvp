@@ -33,15 +33,25 @@ def ctx(store, state=None, t=0.0):
 
 
 def test_font_widths():
-    assert fonts.text_width("22:45", scale=2) == 50  # 4 digits*5 + colon 1 + 4 gaps = 25 cols
     assert fonts.text_width("") == 0
+    # tabular digits: every time of day has the same width, so the clock never jitters
+    assert len({fonts.text_width(f"{h:02d}:{m:02d}", scale=2) for h in range(24) for m in range(60)}) == 1
+    assert fonts.text_width("il") < fonts.text_width("WM")  # letters are proportional
+    f = fonts.get(1)
+    assert f.resolve("ő") == "o" and f.resolve("中") == "?"  # unknown letters degrade gracefully
+
+
+def test_fit_picks_largest_that_fits():
+    f = fonts.fit("88:88", 60, 32)
+    assert fonts.text_width("88:88", font=f) <= 60 and f.cap <= 32
+    assert fonts.fit("88:88", 124, 64, spacing=4).name == "modern/32x64"
 
 
 def test_clock_is_centered_and_fits(tmp_path):
     store = SettingsStore(tmp_path / "s.json")
     img = default_screens()["clock"].render(ctx(store))
     l, t, r, b = bbox(img)
-    assert (l, 64 - r) in ((7, 7), (7, 8), (8, 7))  # horizontally centered
+    assert abs(l - (64 - r)) <= 1 and l >= 2  # horizontally centered, not touching the edge
     assert abs(t - (64 - b)) <= 1  # vertically centered
 
 
@@ -58,10 +68,10 @@ def test_off_is_black(tmp_path):
 
 
 def test_wrap_respects_width():
-    lines = wrap("ESSEN IST FERTIG KOMMT ALLE RUNTER BITTE", 62)
+    lines = wrap("Essen ist fertig, kommt alle runter bitte", 62)
     assert len(lines) > 1
     assert all(fonts.text_width(line) <= 62 for line in lines)
-    assert all(fonts.text_width(line) <= 62 for line in wrap("SUPERCALIFRAGILISTIC", 62))
+    assert all(fonts.text_width(line) <= 62 for line in wrap("Supercalifragilisticexpialigetisch", 62))
 
 
 def test_compositor_crossfades(tmp_path):
@@ -182,3 +192,47 @@ def test_hello_and_test_pattern_replace_each_other(tmp_path):
         assert s["hello_left"] > 0 and s["test_left"] == 0
         c.post("/api/hello", json={"seconds": 0})
         assert c.get("/api/state").json()["hello_left"] == 0
+
+
+def test_crossfade_eases_and_resets_after_a_gap():
+    from PIL import Image
+
+    from matrixd.screens.base import Crossfade, ease
+
+    assert ease(0) == 0 and ease(1) == 1 and ease(0.5) == 0.5 and ease(0.1) < 0.1  # gentle start
+    black, white = Image.new("RGB", (4, 4)), Image.new("RGB", (4, 4), (255, 255, 255))
+    f = Crossfade(1.0)
+    f.apply("a", black, 0.0)
+    assert f.apply("b", white, 0.1).getpixel((0, 0))[0] == 0  # the change starts from what was shown
+    mid = f.apply("b", white, 0.6).getpixel((0, 0))[0]
+    assert 100 < mid < 155 and f.apply("b", white, 1.1).getpixel((0, 0))[0] == 255
+    g = Crossfade(1.0)
+    g.apply("a", black, 0.0)
+    assert g.apply("b", white, 60.0).getpixel((0, 0))[0] == 255  # not shown for a minute: no stale fade
+
+
+def test_brightness_glides(tmp_path):
+    from matrixd.display.compositor import Compositor
+    from matrixd.display.driver import EmulatorDriver
+
+    store = SettingsStore(tmp_path / "s.json")
+    store.update({"display": {"brightness": 80}})
+    comp = Compositor(EmulatorDriver(64, 64), store, AppState(), default_screens())
+    assert comp.brightness_at(0.0) == 80
+    store.update({"display": {"brightness": 20}})
+    mid = comp.brightness_at(0.25)
+    assert 20 < mid < 80
+    assert comp.brightness_at(2.0) == 20
+
+
+def test_font_setting_and_samples(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    assert store.current.display.font == "modern"
+    assert store.update({"display": {"font": "terminal_bold"}}).display.font == "terminal_bold"
+    assert store.update({"display": {"font": "comic-sans"}}).display.font == "modern"  # unknown: default
+    for fam in fonts.FAMILIES:
+        fonts.use(fam)
+        img = default_screens()["clock"].render(ctx(store))
+        l, t, r, b = bbox(img)
+        assert l >= 1 and r <= 63, fam
+    fonts.use("modern")

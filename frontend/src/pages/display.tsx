@@ -5,9 +5,10 @@ import { Preview } from "@/components/preview"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { patchSettings, type DeepPartial, type Settings } from "@/lib/api"
+import { FONTS, patchSettings, type DeepPartial, type FontFamily, type Settings } from "@/lib/api"
 import { useStore } from "@/lib/store"
 
 export function DisplayPage() {
@@ -67,6 +68,39 @@ export function DisplayPage() {
               <Row label="Farbe der Uhr">
                 <ColorSwatch value={i.color} label="Farbe der Uhr" onChange={(v) => save({ idle: { color: v } })} />
               </Row>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Schrift</CardTitle>
+              <CardDescription>Für Uhr, Datum und Text auf der Matrix. So sieht sie auf den LEDs aus.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <RadioGroup
+                aria-label="Schrift"
+                className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+                value={d.font}
+                onValueChange={(v) => save({ display: { font: v as FontFamily } })}
+              >
+                {FONTS.map((f) => (
+                  <Label
+                    key={f.id}
+                    htmlFor={`font-${f.id}`}
+                    className="flex cursor-pointer flex-col items-stretch gap-2 rounded-xl border p-2 font-normal transition-colors hover:bg-muted/50 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5"
+                  >
+                    <RadioGroupItem id={`font-${f.id}`} value={f.id} className="sr-only" />
+                    <img
+                      src={`/api/fonts/${f.id}.png`}
+                      alt=""
+                      width={64}
+                      height={64}
+                      className="aspect-square w-full rounded-md bg-black [image-rendering:pixelated]"
+                    />
+                    <span className="text-center text-sm">{f.name}</span>
+                  </Label>
+                ))}
+              </RadioGroup>
             </CardContent>
           </Card>
 

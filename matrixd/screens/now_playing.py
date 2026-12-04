@@ -1,20 +1,21 @@
 from PIL import Image, ImageDraw, ImageEnhance
 
 from .. import fonts
-from .base import RenderContext, Screen, hex_rgb
-from .text import LINE_H, wrap
+from .base import Crossfade, RenderContext, Screen, approach, hex_rgb
+from .text import wrap
 
-ART_FADE_S = 0.5
+ART_FADE_S = 0.8  # crossfade between covers
+PAUSE_DIM = 0.45  # cover brightness while paused
+DIM_RATE = 1.5  # brightness change per second when pausing / resuming
 
 
 class NowPlayingScreen(Screen):
     """Album art full-screen, optional smooth progress bar on the bottom row."""
 
     def __init__(self) -> None:
-        self._shown_key: str | None = None
-        self._shown_img: Image.Image | None = None
-        self._prev_img: Image.Image | None = None
-        self._changed_at = 0.0
+        self._fade = Crossfade(ART_FADE_S)
+        self._dim = 1.0
+        self._last_t: float | None = None
 
     def _base(self, ctx: RenderContext) -> tuple[str, Image.Image]:
         pb = ctx.state.playback
@@ -23,35 +24,29 @@ class NowPlayingScreen(Screen):
         img = self.blank(ctx)
         if pb is not None:  # art still loading or missing: show the title as text
             draw = ImageDraw.Draw(img)
-            k = ctx.scale
-            title = [(l, (255, 255, 255)) for l in wrap(pb.track.upper(), ctx.width - 2, k)[:4]]
-            artist = [(l, (150, 150, 150)) for l in wrap(pb.artist.upper(), ctx.width - 2, k)[:2]]
+            f = fonts.get(ctx.scale)
+            width = ctx.width - 4 * ctx.scale
+            title = [(l, (255, 255, 255)) for l in wrap(pb.track, width, f)[:4]]
+            artist = [(l, (150, 150, 150)) for l in wrap(pb.artist, width, f)[:2]]
             lines = title + artist
-            line_h = LINE_H * k
-            y = max(0, (ctx.height - (len(lines) * line_h - 2 * k)) // 2)
+            total = len(lines) * f.line_height - (f.line_height - f.cap)
+            y = max(0, (ctx.height - total) // 2)
             for i, (line, color) in enumerate(lines):
-                fonts.draw_centered(draw, ctx.width, y + i * line_h, line, color, scale=k)
+                fonts.draw_centered(draw, ctx.width, y + i * f.line_height, line, color, font=f)
             return f"text:{pb.track_id}", img
         return "empty", img
 
     def render(self, ctx: RenderContext) -> Image.Image:
         key, base = self._base(ctx)
-        if key != self._shown_key:
-            self._prev_img = self._shown_img
-            self._shown_key, self._changed_at = key, ctx.t
-        self._shown_img = base
-
-        frame = base.copy()
-        if self._prev_img is not None:
-            alpha = (ctx.t - self._changed_at) / ART_FADE_S
-            if alpha < 1:
-                frame = Image.blend(self._prev_img, frame, max(0.0, alpha))
-            else:
-                self._prev_img = None
+        frame = self._fade.apply(key, base, ctx.t).copy()
 
         pb = ctx.state.playback
-        if pb is not None and not pb.is_playing:
-            frame = ImageEnhance.Brightness(frame).enhance(0.45)
+        dt = 0.0 if self._last_t is None else ctx.t - self._last_t
+        self._last_t = ctx.t
+        target = PAUSE_DIM if pb is not None and not pb.is_playing else 1.0
+        self._dim = approach(self._dim, target, DIM_RATE, dt) if dt < 1 else target  # jump after a long gap
+        if self._dim < 0.999:
+            frame = ImageEnhance.Brightness(frame).enhance(self._dim)
 
         display = ctx.settings.display
         if pb is not None and display.show_progress and pb.duration_ms > 0:
