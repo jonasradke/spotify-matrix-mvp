@@ -118,6 +118,7 @@ class HardwareDriver:
         opts.gpio_slowdown = cfg.gpio_slowdown
         opts.pwm_bits = cfg.pwm_bits
         opts.pwm_lsb_nanoseconds = cfg.pwm_lsb_nanoseconds
+        opts.pwm_dither_bits = cfg.pwm_dither_bits
         opts.limit_refresh_rate_hz = cfg.limit_refresh_rate_hz
         opts.show_refresh_rate = 1 if cfg.show_refresh_rate else 0
         if drop_privileges_to:

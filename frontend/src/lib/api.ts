@@ -19,6 +19,7 @@ export type MatrixSettings = {
   gpio_slowdown: number
   pwm_bits: number
   pwm_lsb_nanoseconds: number
+  pwm_dither_bits: number
   limit_refresh_rate_hz: number
   show_refresh_rate: boolean
   auto_tune: boolean

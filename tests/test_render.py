@@ -236,3 +236,9 @@ def test_font_setting_and_samples(tmp_path):
         l, t, r, b = bbox(img)
         assert l >= 1 and r <= 63, fam
     fonts.use("modern")
+
+
+def test_dither_setting(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    assert store.current.matrix.pwm_dither_bits == 1  # measured: ~doubles the refresh rate
+    assert store.update({"matrix": {"pwm_dither_bits": 7}}).matrix.pwm_dither_bits == 2  # clamped

@@ -60,6 +60,7 @@ const NUMBERS: [keyof MatrixSettings, string, number, number][] = [
   ["gpio_slowdown", "GPIO-Verzögerung", 0, 5],
   ["pwm_bits", "PWM-Bits", 1, 11],
   ["pwm_lsb_nanoseconds", "PWM-LSB (ns)", 50, 3000],
+  ["pwm_dither_bits", "PWM-Dithering (0–2)", 0, 2],
   ["limit_refresh_rate_hz", "Max. Bildrate (0 = aus)", 0, 1000],
 ]
 
