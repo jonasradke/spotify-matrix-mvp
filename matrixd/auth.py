@@ -61,6 +61,15 @@ class Auth:
             "hash": _b64(digest),
             "secret": _b64(secrets.token_bytes(32)),  # new secret = all sessions invalid
         }
+        self._save()
+
+    def revoke_sessions(self) -> None:
+        """Sign out every device: a new signing secret makes all session cookies invalid."""
+        if self.configured:
+            self._data["secret"] = _b64(secrets.token_bytes(32))
+            self._save()
+
+    def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".auth-", suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as f:

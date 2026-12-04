@@ -223,6 +223,15 @@ def create_app(
         resp.delete_cookie(COOKIE, path="/")
         return resp
 
+    @app.post("/api/logout-all", dependencies=user)
+    def logout_all():
+        """Sign out on every device, this one included (e.g. after losing a phone)."""
+        if auth is not None:
+            auth.revoke_sessions()
+        resp = JSONResponse({"ok": True})
+        resp.delete_cookie(COOKIE, path="/")
+        return resp
+
     # files at the root of the build: app icons, manifest and the service worker (PWA)
     ROOT_FILES = {
         "icon.svg": "image/svg+xml",
@@ -246,10 +255,13 @@ def create_app(
         app.add_api_route(f"/{_name}", root_file(_name), methods=["GET"])
 
     @app.get("/health")
-    def health() -> dict:
-        return {"ok": True, "display": "error" if state.display_error else "ok",
-                "screen": compositor.current_key if compositor else None,
-                "frames": compositor.frames_rendered if compositor else None}
+    def health(request: Request) -> dict:
+        """Alive? (no login: the update script and the restart page ask). Details only from the Pi itself."""
+        out = {"ok": True, "display": "error" if state.display_error else "ok"}
+        if request.client and request.client.host in ("127.0.0.1", "::1"):
+            out.update(screen=compositor.current_key if compositor else None,
+                       frames=compositor.frames_rendered if compositor else None)
+        return out
 
     # --- API -------------------------------------------------------------------
 

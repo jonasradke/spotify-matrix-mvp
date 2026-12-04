@@ -392,6 +392,19 @@ function AccessCard() {
             Abmelden
           </Button>
         </form>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-muted-foreground">Überall abmelden, z. B. wenn ein Handy verloren ging.</span>
+          <Button
+            variant="ghost"
+            onClick={() =>
+              api("POST", "/api/logout-all")
+                .then(() => (location.href = "/login"))
+                .catch(() => {})
+            }
+          >
+            Überall abmelden
+          </Button>
+        </div>
       </CardContent>
     </Card>
   )

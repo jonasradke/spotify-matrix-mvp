@@ -146,3 +146,16 @@ def test_login_page_notices_password_set_over_ssh(tmp_path):
         assert 'data-mode="setup"' in c.get("/login").text
         Auth(tmp_path / "auth.json").set_password(PW)  # what `matrixd passwd` does
         assert 'data-mode="login"' in c.get("/login").text
+
+
+def test_logout_everywhere(tmp_path, auth):
+    other_device = auth.new_session()
+    with make_client(tmp_path, auth) as c:
+        login(c)
+        h = c.get("/health").json()
+        assert h["ok"] and "screen" not in h and "frames" not in h  # details only from the Pi itself
+        assert c.post("/api/logout-all").json() == {"ok": True}
+        assert c.get("/api/state").status_code == 401
+    assert not auth.valid_session(other_device)
+    assert auth.check_password(PW)  # the password stays
+    assert Auth(auth.path).valid_session(other_device) is False  # stored, survives a restart
