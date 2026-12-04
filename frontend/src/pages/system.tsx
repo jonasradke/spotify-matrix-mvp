@@ -4,6 +4,7 @@ import { toast } from "sonner"
 
 import { Confirm, PageTitle, Row, StatusPill, type Tone } from "@/components/common"
 import { TrustCard } from "@/components/trust"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -126,7 +127,7 @@ function DeviceCard() {
               .catch(() => {})
           }
         >
-          {state.hello_left > 0 ? `Startbildschirm ausblenden (${Math.ceil(state.hello_left)} s)` : "Startbildschirm zeigen"}
+          <span className="tabular">{state.hello_left > 0 ? `Startbildschirm ausblenden (${Math.ceil(state.hello_left)} s)` : "Startbildschirm zeigen"}</span>
         </Button>
         {(["restart", "reboot", "poweroff"] as const).map((a) => (
           <Confirm key={a} title={SYS[a][0]} description={SYS[a][1]} action={a === "poweroff" ? "Ausschalten" : "Neu starten"} destructive={a === "poweroff"} onConfirm={() => run(a)}>
@@ -309,15 +310,14 @@ function AboutCard() {
           <p className="flex items-center gap-2 text-sm font-medium">
             <LifeBuoyIcon className="size-4 text-muted-foreground" /> Hilfe
           </p>
-          {HELP.map(([q, a]) => (
-            <Collapsible key={q}>
-              <CollapsibleTrigger className="flex w-full items-center justify-between rounded-md py-1 text-left text-sm hover:text-foreground [&[data-state=open]>svg]:rotate-180">
-                {q}
-                <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground transition-transform" />
-              </CollapsibleTrigger>
-              <CollapsibleContent className="pt-1 pb-2 text-sm text-muted-foreground">{a}</CollapsibleContent>
-            </Collapsible>
-          ))}
+          <Accordion type="single" collapsible className="-mt-1">
+            {HELP.map(([q, a]) => (
+              <AccordionItem key={q} value={q} className="border-b-0">
+                <AccordionTrigger className="py-2 font-normal">{q}</AccordionTrigger>
+                <AccordionContent className="text-muted-foreground">{a}</AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
         </div>
       </CardContent>
     </Card>

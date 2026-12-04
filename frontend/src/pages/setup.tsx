@@ -190,6 +190,7 @@ function PanelCard() {
         ) : (
           <Button
             variant={state.test_left > 0 ? "secondary" : "ghost"}
+            className="tabular min-w-52 justify-start"
             onClick={() =>
               api("POST", "/api/testpattern", { seconds: state.test_left > 0 ? 0 : 60 })
                 .then(refresh)
