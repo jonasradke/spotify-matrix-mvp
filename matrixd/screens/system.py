@@ -90,3 +90,34 @@ class HelloScreen(Screen):
             x = ctx.width - int((t - 1.3) * 18 * k) % (loop + ctx.width)
             fonts.draw_text(draw, (x, y), text, WHITE, scale=k)
         return img
+
+
+class TestPatternScreen(Screen):
+    """For finding panel faults: in each panel its number, and in each half (the upper
+    half runs on the R1/G1/B1 data lines, the lower half on R2/G2/B2) blocks of pure red,
+    green, blue and the logo green. Ghosts or wrong colours then point at one panel, one
+    cable or one data line."""
+
+    COLORS = ((255, 0, 0), (0, 255, 0), (0, 0, 255), GREEN)
+
+    def render(self, ctx: RenderContext) -> Image.Image:
+        img = self.blank(ctx)
+        draw = ImageDraw.Draw(img)
+        m = ctx.settings.matrix
+        pw, ph = m.cols, m.rows
+        n = 0
+        for py in range(0, ctx.height, ph):
+            for px in range(0, ctx.width, pw):
+                n += 1
+                draw.rectangle((px, py, px + pw - 1, py + ph - 1), outline=(40, 40, 40))
+                fonts.draw_text(draw, (px + 2, py + 2), str(n), WHITE, scale=1)
+                block = max(4, pw // 7)
+                gap = max(2, block // 2)
+                total = 4 * block + 3 * gap
+                x0 = px + (pw - total) // 2
+                for half in (0, 1):
+                    y = py + half * ph // 2 + (ph // 2 - block) // 2 + (3 if half == 0 else 0)
+                    for i, c in enumerate(self.COLORS):
+                        x = x0 + i * (block + gap)
+                        draw.rectangle((x, y, x + block - 1, y + block - 1), fill=c)
+        return img

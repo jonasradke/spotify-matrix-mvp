@@ -185,7 +185,20 @@ function PanelCard() {
         </Collapsible>
       </CardContent>
       <CardFooter className="justify-between gap-3">
-        <span className="text-sm text-muted-foreground">{dirty ? "Die Matrix startet dafür kurz neu." : ""}</span>
+        {dirty ? (
+          <span className="text-sm text-muted-foreground">Die Matrix startet dafür kurz neu.</span>
+        ) : (
+          <Button
+            variant="ghost"
+            onClick={() =>
+              api("POST", "/api/testpattern", { seconds: 60 })
+                .then(() => toast("Testbild für 60 Sekunden: jedes Panel, obere und untere Hälfte, Rot/Grün/Blau"))
+                .catch(() => {})
+            }
+          >
+            Testbild zeigen
+          </Button>
+        )}
         <Button variant={dirty ? "default" : "outline"} disabled={!dirty} onClick={apply}>
           Übernehmen
         </Button>

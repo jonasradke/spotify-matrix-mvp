@@ -60,6 +60,10 @@ class HelloIn(BaseModel):
     seconds: float = Field(default=20, gt=0, le=120)
 
 
+class TestIn(BaseModel):
+    seconds: float = Field(default=60, ge=0, le=600)
+
+
 class SystemIn(BaseModel):
     action: str = Field(pattern=r"^(restart|reboot|poweroff)$")
 
@@ -338,6 +342,12 @@ def create_app(
         """Show the startup screen (logo and address) again."""
         state.hello_from = time.monotonic()
         state.hello_until = state.hello_from + h.seconds
+        return {"ok": True}
+
+    @app.post("/api/testpattern", dependencies=user)
+    def test_pattern(h: TestIn) -> dict:
+        """Show the test pattern for finding panel faults; seconds=0 ends it."""
+        state.test_until = time.monotonic() + h.seconds if h.seconds else 0.0
         return {"ok": True}
 
     def setup_info() -> dict:
