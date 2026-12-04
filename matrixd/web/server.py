@@ -33,6 +33,7 @@ from .. import spotify_app as spotify_app_module
 from ..auth import COOKIE, SESSION_DAYS, Auth, LoginLimiter, Pairing
 from ..config import SettingsStore
 from ..display.driver import EmulatorDriver
+from ..sources.spotify import SpotifyAuthError
 from ..state import AppState, Message
 
 
@@ -460,6 +461,15 @@ def create_app(
         if spotify_source:
             spotify_source.wake()
         return {"ok": True}
+
+    @app.get("/api/spotify/profile", dependencies=user)
+    async def spotify_profile() -> dict:
+        if spotify is None or not spotify.configured or not spotify.linked:
+            return {"profile": None}
+        try:
+            return {"profile": await spotify.profile()}
+        except (httpx.HTTPError, SpotifyAuthError, KeyError, ValueError):
+            return {"profile": None}
 
     @app.get("/api/now_playing", dependencies=user)
     def now_playing() -> dict:

@@ -34,7 +34,8 @@ log = logging.getLogger(__name__)
 AUTH_URL = "https://accounts.spotify.com/authorize"
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 API = "https://api.spotify.com/v1"
-SCOPES = "user-read-currently-playing user-read-playback-state user-modify-playback-state"
+# user-read-private: the account's plan (Premium is needed for the playback buttons)
+SCOPES = "user-read-currently-playing user-read-playback-state user-modify-playback-state user-read-private"
 
 POLL_PLAYING = 4.0
 POLL_PAUSED = 10.0
@@ -99,6 +100,7 @@ class SpotifyClient:
         self._token = tokens.load()
         self._pending_states: dict[str, float] = {}
         self._refresh_lock = asyncio.Lock()
+        self._profile: dict | None = None
 
     @property
     def configured(self) -> bool:
@@ -158,9 +160,11 @@ class SpotifyClient:
         if r.status_code != 200:
             raise SpotifyAuthError(f"Token-Austausch fehlgeschlagen ({r.status_code})")
         self._store(r.json())
+        self._profile = None
 
     def logout(self) -> None:
         self._token = None
+        self._profile = None
         self.tokens.clear()
 
     def _store(self, data: dict) -> None:
@@ -199,6 +203,24 @@ class SpotifyClient:
             token = await self._access_token(force_refresh=True)
             r = await self.http.request(method, API + path, headers={"Authorization": f"Bearer {token}"}, **kw)
         return r
+
+    async def profile(self) -> dict | None:
+        """Who is signed in: name, picture, plan. Cached until the next login."""
+        if not self._token:
+            return None
+        if self._profile is None:
+            r = await self._request("GET", "/me")
+            r.raise_for_status()
+            me = r.json()
+            images = sorted(me.get("images") or [], key=lambda i: i.get("width") or 0)
+            self._profile = {
+                "name": me.get("display_name") or me.get("id") or "",
+                "image": (next((i for i in images if (i.get("width") or 0) >= 64), images[-1])["url"]
+                          if images else None),
+                "product": me.get("product"),  # "premium", "free" or None (older login)
+                "url": (me.get("external_urls") or {}).get("spotify"),
+            }
+        return self._profile
 
     async def current_playback(self) -> dict | None:
         r = await self._request("GET", "/me/player", params={"additional_types": "track,episode"})

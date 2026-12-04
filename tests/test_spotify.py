@@ -256,3 +256,22 @@ def test_pkce_login_without_secret(tmp_path):
     assert q["code_challenge"] == [challenge]
     run(client._access_token(force_refresh=True))
     assert forms[-1][1]["client_id"] == ["id"] and forms[-1][1]["grant_type"] == ["refresh_token"]
+
+
+def test_profile_is_cached_and_cleared(tmp_path):
+    class WithMe(FakeSpotify):
+        def __call__(self, req):
+            if req.url.path == "/v1/me":
+                self.calls.append(("GET", "/v1/me"))
+                return httpx.Response(200, json={"id": "u1", "display_name": "Jonas", "product": "premium",
+                                                 "images": [{"url": "https://i/big", "width": 300},
+                                                            {"url": "https://i/small", "width": 64}]})
+            return super().__call__(req)
+
+    fake, http, client = make(tmp_path, fake=WithMe())
+    p = run(client.profile())
+    assert p == {"name": "Jonas", "image": "https://i/small", "product": "premium", "url": None}
+    run(client.profile())
+    assert fake.calls.count(("GET", "/v1/me")) == 1
+    client.logout()
+    assert run(client.profile()) is None

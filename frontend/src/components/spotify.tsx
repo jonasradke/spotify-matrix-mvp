@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react"
-import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, ExternalLinkIcon, InfoIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Confirm, StatusPill, type Tone } from "@/components/common"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Avatar, AvatarBadge, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
@@ -128,30 +131,17 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
 
   if (!editing && (sp === "ok" || sp === "error")) {
     return (
-      <div className="grid gap-4">
-        <p className="text-sm text-muted-foreground">Die Matrix zeigt automatisch das Cover von dem, was du auf Spotify hörst.</p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" asChild>
-            <a href="/spotify/login">Anderes Konto</a>
-          </Button>
-          <Confirm
-            title="Spotify trennen?"
-            description="Die Matrix zeigt danach keine Cover mehr, bis du dich wieder anmeldest."
-            action="Trennen"
-            destructive
-            onConfirm={() =>
-              api("POST", "/spotify/logout")
-                .then(() => {
-                  refresh()
-                  reload()
-                })
-                .catch(() => {})
-            }
-          >
-            <Button variant="destructive">Trennen</Button>
-          </Confirm>
-        </div>
-      </div>
+      <SpotifyAccount
+        error={sp === "error"}
+        onLogout={() =>
+          api("POST", "/spotify/logout")
+            .then(() => {
+              refresh()
+              reload()
+            })
+            .catch(() => {})
+        }
+      />
     )
   }
 
@@ -289,4 +279,82 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
 export function SpotifyPill({ status }: { status: SpotifyStatus }) {
   const [t, k] = SPOTIFY_STATUS[status] ?? ["–", "muted"]
   return <StatusPill tone={k}>{t}</StatusPill>
+}
+
+type Profile = { name: string; image: string | null; product: string | null; url: string | null }
+
+/** The signed-in Spotify account: picture, name, plan, and what to do with it. */
+function SpotifyAccount({ error, onLogout }: { error: boolean; onLogout: () => void }) {
+  const [profile, setProfile] = useState<Profile | null | undefined>(undefined)
+  useEffect(() => {
+    api<{ profile: Profile | null }>("GET", "/api/spotify/profile", undefined, true)
+      .then((r) => setProfile(r.profile))
+      .catch(() => setProfile(null))
+  }, [])
+  const initials = (profile?.name ?? "")
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase()
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex items-center gap-4 rounded-lg border bg-muted/30 p-4">
+        {profile === undefined ? (
+          <Skeleton className="size-12 rounded-full" />
+        ) : (
+          <Avatar className="size-12">
+            {profile?.image && <AvatarImage src={profile.image} alt="" />}
+            <AvatarFallback className="text-base">{initials || <SpotifyLogo />}</AvatarFallback>
+            <AvatarBadge className="size-5 bg-background ring-background">
+              <SpotifyLogo className="size-5" />
+            </AvatarBadge>
+          </Avatar>
+        )}
+        <div className="grid min-w-0 flex-1 gap-1">
+          {profile === undefined ? (
+            <Skeleton className="h-5 w-32" />
+          ) : (
+            <p className="truncate font-semibold">{profile?.name || "Spotify-Konto"}</p>
+          )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {error ? <StatusPill tone="err">Spotify nicht erreichbar</StatusPill> : <StatusPill tone="ok">Verbunden</StatusPill>}
+            {profile?.product === "premium" && <Badge variant="outline">Premium</Badge>}
+            {profile?.product === "free" && <Badge variant="outline">Free</Badge>}
+          </div>
+        </div>
+        {profile?.url && (
+          <Button variant="ghost" size="icon" asChild>
+            <a href={profile.url} target="_blank" rel="noopener" aria-label="Profil auf Spotify öffnen">
+              <ExternalLinkIcon />
+            </a>
+          </Button>
+        )}
+      </div>
+      {profile?.product === "free" && (
+        <Alert>
+          <InfoIcon />
+          <AlertDescription>
+            Das Cover zeigt die Matrix auch mit Spotify Free. Pause und Titel wechseln geht über die Matrix nur mit Premium.
+          </AlertDescription>
+        </Alert>
+      )}
+      <p className="text-sm text-muted-foreground">Die Matrix zeigt automatisch das Cover von dem, was dieses Konto gerade hört.</p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" asChild>
+          <a href="/spotify/login">Anderes Konto</a>
+        </Button>
+        <Confirm
+          title="Spotify trennen?"
+          description="Die Matrix zeigt danach keine Cover mehr, bis du dich wieder anmeldest."
+          action="Trennen"
+          destructive
+          onConfirm={onLogout}
+        >
+          <Button variant="destructive">Trennen</Button>
+        </Confirm>
+      </div>
+    </div>
+  )
 }
