@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react"
-import { ChevronDownIcon } from "lucide-react"
+import { Grid2x2Icon, HouseIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { DisplayErrorAlert, Row, StatusPill } from "@/components/common"
+import { Disclosure, DisplayErrorAlert, Row, Section, StatusPill } from "@/components/common"
 import { PresetPicker } from "@/components/panel"
 import { PanelMatchCard } from "@/components/panel-match"
 import { SpotifyLogo, SpotifyPill, SpotifySetup, useSetupInfo } from "@/components/spotify"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -24,19 +22,14 @@ export function SetupPage() {
     <>
       <PageTitle description="Spotify, das Panel und Home Assistant.">Einrichtung</PageTitle>
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <SpotifyLogo /> Spotify
-            </CardTitle>
-            <CardAction>
-              <SpotifyPill status={info?.spotify ?? state?.spotify ?? "unconfigured"} />
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <SpotifySetup info={info} reload={load} />
-          </CardContent>
-        </Card>
+        <Section
+          icon={SpotifyLogo}
+          title="Spotify"
+          description="Damit die Matrix das Cover von dem zeigt, was du hörst."
+          status={<SpotifyPill status={info?.spotify ?? state?.spotify ?? "unconfigured"} />}
+        >
+          <SpotifySetup info={info} reload={load} />
+        </Section>
         <div className="grid gap-6">
           <PanelCard />
           <PanelMatchCard />
@@ -102,115 +95,114 @@ function PanelCard() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Panel</CardTitle>
-        <CardDescription>Wie die LED-Panels gebaut und angeschlossen sind.</CardDescription>
-        <CardAction>
-          {state.display_error ? (
-            <StatusPill tone="err">Aus – Fehler</StatusPill>
-          ) : (
-            <StatusPill tone="ok">
-              Läuft · {state.size[0]} × {state.size[1]}
-            </StatusPill>
-          )}
-        </CardAction>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        <DisplayErrorAlert />
-        <PresetPicker
-          value={preset}
-          onChange={(v) => {
-            setPreset(v)
-            const p = PRESETS.find((x) => x.id === v)
-            if (p) {
-              setM({ ...m, ...p.values })
-            } else setOpen(true)
-            setDirty(true)
-          }}
-        />
-        <Collapsible open={open} onOpenChange={setOpen}>
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" className="w-full justify-between px-2 text-muted-foreground">
-              Erweiterte Einstellungen
-              <ChevronDownIcon className={open ? "rotate-180 transition-transform" : "transition-transform"} />
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="grid gap-4 pt-3">
-            <Row
-              label="Automatisch an den Pi anpassen"
-              hint={
-                state.pi_model
-                  ? `Erkannt: ${state.pi_model}. Stellt die GPIO-Verzögerung${state.tuning.pwm_bits !== undefined ? ", die PWM-Bits" : ""} und die Bildrate passend ein.` +
-                    (state.tuning.limit_refresh_rate_hz
-                      ? ` Gemessen: ${state.refresh.lowest_hz}–${state.refresh.median_hz} Hz, begrenzt auf ${state.tuning.limit_refresh_rate_hz} Hz gegen Flackern.`
-                      : "")
-                  : "Stellt die GPIO-Verzögerung und die Bildrate passend zum Raspberry Pi ein."
-              }
-              htmlFor="m_auto"
-            >
-              <Switch id="m_auto" checked={m.auto_tune} onCheckedChange={(v) => change({ ...m, auto_tune: v })} />
-            </Row>
-            <div className="grid grid-cols-2 gap-4">
-              {NUMBERS.map(([k, label, min, max]) => (
-                <div key={k} className="grid gap-2">
-                  <Label htmlFor={`m_${k}`}>{label}</Label>
-                  <Input
-                    id={`m_${k}`}
-                    type="number"
-                    min={min}
-                    max={max}
-                    className="tabular"
-                    disabled={autoField(k)}
-                    value={autoField(k) ? (state.tuning[k] as number) : (m[k] as number)}
-                    onChange={(e) => change({ ...m, [k]: e.target.value === "" ? min : +e.target.value })}
-                  />
-                </div>
-              ))}
-              <div className="col-span-2 grid gap-2">
-                <Label>Platine</Label>
-                <Select value={m.hardware_mapping} onValueChange={(v) => change({ ...m, hardware_mapping: v })}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {MAPPINGS.map(([v, l]) => (
-                      <SelectItem key={v} value={v}>
-                        {l}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <Row label="Ketten tauschen" hint="Wenn obere und untere Hälfte vertauscht sind." htmlFor="m_rev">
-              <Switch id="m_rev" checked={m.parallel_reversed} onCheckedChange={(v) => change({ ...m, parallel_reversed: v })} />
-            </Row>
-            <p className="text-sm text-muted-foreground">Falsche Werte zeigen nur Streifen oder Rauschen – kaputt geht nichts.</p>
-          </CollapsibleContent>
-        </Collapsible>
-      </CardContent>
-      <CardFooter className="justify-between gap-3">
-        {dirty ? (
+    <Section
+      icon={Grid2x2Icon}
+      title="Panel"
+      description="Wie die LED-Panels gebaut und angeschlossen sind."
+      status={
+        state.display_error ? (
+          <StatusPill tone="err">Aus – Fehler</StatusPill>
+        ) : (
+          <StatusPill tone="ok">
+            Läuft · {state.size[0]} × {state.size[1]}
+          </StatusPill>
+        )
+      }
+      footerStart={
+        dirty ? (
           <span className="text-sm text-muted-foreground">Die Matrix startet dafür kurz neu.</span>
         ) : (
           <Button
-            variant={state.test_left > 0 ? "secondary" : "ghost"}
-            className="tabular min-w-52 justify-start"
+            variant={state.test_left > 0 ? "secondary" : "outline"}
+            className="tabular"
             onClick={() =>
-              api("POST", "/api/testpattern", { seconds: state.test_left > 0 ? 0 : 60 })
+              api("POST", "/api/testpattern", {
+                seconds: state.test_left > 0 ? 0 : 60,
+              })
                 .then(refresh)
                 .catch(() => {})
             }
           >
             {state.test_left > 0 ? `Testbild beenden (${Math.ceil(state.test_left)} s)` : "Testbild zeigen"}
           </Button>
-        )}
-        <Button variant={dirty ? "default" : "outline"} disabled={!dirty} onClick={apply}>
+        )
+      }
+      footer={
+        <Button disabled={!dirty} onClick={apply}>
           Übernehmen
         </Button>
-      </CardFooter>
-    </Card>
+      }
+    >
+      <DisplayErrorAlert />
+      <PresetPicker
+        value={preset}
+        onChange={(v) => {
+          setPreset(v)
+          const p = PRESETS.find((x) => x.id === v)
+          if (p) {
+            setM({ ...m, ...p.values })
+          } else setOpen(true)
+          setDirty(true)
+        }}
+      />
+      <Disclosure label="Erweiterte Einstellungen" open={open} onOpenChange={setOpen}>
+        <Row
+          label="Automatisch an den Pi anpassen"
+          hint={
+            state.pi_model
+              ? `Erkannt: ${state.pi_model}. Stellt die GPIO-Verzögerung${state.tuning.pwm_bits !== undefined ? ", die PWM-Bits" : ""} und die Bildrate passend ein.` +
+                (state.tuning.limit_refresh_rate_hz
+                  ? ` Gemessen: ${state.refresh.lowest_hz}–${state.refresh.median_hz} Hz, begrenzt auf ${state.tuning.limit_refresh_rate_hz} Hz gegen Flackern.`
+                  : "")
+              : "Stellt die GPIO-Verzögerung und die Bildrate passend zum Raspberry Pi ein."
+          }
+          htmlFor="m_auto"
+        >
+          <Switch id="m_auto" checked={m.auto_tune} onCheckedChange={(v) => change({ ...m, auto_tune: v })} />
+        </Row>
+        <div className="grid grid-cols-2 gap-4">
+          {NUMBERS.map(([k, label, min, max]) => (
+            <div key={k} className="grid gap-2">
+              <Label htmlFor={`m_${k}`}>{label}</Label>
+              <Input
+                id={`m_${k}`}
+                type="number"
+                min={min}
+                max={max}
+                className="tabular"
+                disabled={autoField(k)}
+                value={autoField(k) ? (state.tuning[k] as number) : (m[k] as number)}
+                onChange={(e) =>
+                  change({
+                    ...m,
+                    [k]: e.target.value === "" ? min : +e.target.value,
+                  })
+                }
+              />
+            </div>
+          ))}
+          <div className="col-span-2 grid gap-2">
+            <Label>Platine</Label>
+            <Select value={m.hardware_mapping} onValueChange={(v) => change({ ...m, hardware_mapping: v })}>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MAPPINGS.map(([v, l]) => (
+                  <SelectItem key={v} value={v}>
+                    {l}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <Row label="Ketten tauschen" hint="Wenn obere und untere Hälfte vertauscht sind." htmlFor="m_rev">
+          <Switch id="m_rev" checked={m.parallel_reversed} onCheckedChange={(v) => change({ ...m, parallel_reversed: v })} />
+        </Row>
+        <p className="text-sm text-muted-foreground">Falsche Werte zeigen nur Streifen oder Rauschen – kaputt geht nichts.</p>
+      </Disclosure>
+    </Section>
   )
 }
 
@@ -254,55 +246,69 @@ function HomeAssistantCard({ info, reload }: { info: SetupInfo | null; reload: (
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Home Assistant</CardTitle>
-        <CardDescription>Steuern und Automationen über MQTT.</CardDescription>
-        <CardAction>
-          <StatusPill tone={tone}>{status}</StatusPill>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="grid gap-5">
-        <Row label="Mit Home Assistant verbinden" htmlFor="haOn">
-          <Switch id="haOn" checked={enabled} onCheckedChange={toggle} />
-        </Row>
-        {enabled && (
-          <>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="col-span-2 grid gap-2 sm:col-span-1">
-                <Label htmlFor="haHost">MQTT-Server</Label>
-                <Input id="haHost" spellCheck={false} placeholder="homeassistant.local" value={host ?? c?.mqtt_host ?? ""} onChange={(e) => setHost(e.target.value)} />
-              </div>
-              <div className="col-span-2 grid gap-2 sm:col-span-1">
-                <Label htmlFor="haPort">Port</Label>
-                <Input id="haPort" type="number" min={1} max={65535} placeholder="1883" value={port ?? String(c?.mqtt_port ?? 1883)} onChange={(e) => setPort(e.target.value)} />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="haUser">Benutzer</Label>
-                <Input id="haUser" autoComplete="off" spellCheck={false} value={user ?? c?.mqtt_user ?? ""} onChange={(e) => setUser(e.target.value)} />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="haPass">Passwort</Label>
-                <Input
-                  id="haPass"
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder={c?.mqtt_password ? "•••••••• (gespeichert)" : ""}
-                  value={pass}
-                  onChange={(e) => setPass(e.target.value)}
-                />
-              </div>
+    <Section
+      icon={HouseIcon}
+      title="Home Assistant"
+      description="Steuern und Automationen über MQTT."
+      status={<StatusPill tone={tone}>{status}</StatusPill>}
+      footer={enabled && <Button onClick={save}>Speichern</Button>}
+    >
+      <Row label="Mit Home Assistant verbinden" htmlFor="haOn">
+        <Switch id="haOn" checked={enabled} onCheckedChange={toggle} />
+      </Row>
+      {enabled && (
+        <>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="col-span-2 grid gap-2 sm:col-span-1">
+              <Label htmlFor="haHost">MQTT-Server</Label>
+              <Input
+                id="haHost"
+                spellCheck={false}
+                placeholder="homeassistant.local"
+                value={host ?? c?.mqtt_host ?? ""}
+                onChange={(e) => setHost(e.target.value)}
+              />
             </div>
-            <p className="text-sm text-muted-foreground">
-              Lege dafür in Home Assistant unter <b className="text-foreground">Einstellungen → Personen → Benutzer</b> einen eigenen Benutzer an, z. B.
-              „matrix“. Die Matrix erscheint danach von selbst als Gerät.
-            </p>
-            <div className="flex justify-end">
-              <Button onClick={save}>Speichern</Button>
+            <div className="col-span-2 grid gap-2 sm:col-span-1">
+              <Label htmlFor="haPort">Port</Label>
+              <Input
+                id="haPort"
+                type="number"
+                min={1}
+                max={65535}
+                placeholder="1883"
+                value={port ?? String(c?.mqtt_port ?? 1883)}
+                onChange={(e) => setPort(e.target.value)}
+              />
             </div>
-          </>
-        )}
-      </CardContent>
-    </Card>
+            <div className="grid gap-2">
+              <Label htmlFor="haUser">Benutzer</Label>
+              <Input
+                id="haUser"
+                autoComplete="off"
+                spellCheck={false}
+                value={user ?? c?.mqtt_user ?? ""}
+                onChange={(e) => setUser(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="haPass">Passwort</Label>
+              <Input
+                id="haPass"
+                type="password"
+                autoComplete="new-password"
+                placeholder={c?.mqtt_password ? "•••••••• (gespeichert)" : ""}
+                value={pass}
+                onChange={(e) => setPass(e.target.value)}
+              />
+            </div>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Lege dafür in Home Assistant unter <b className="text-foreground">Einstellungen → Personen → Benutzer</b> einen eigenen Benutzer
+            an, z. B. „matrix“. Die Matrix erscheint danach von selbst als Gerät.
+          </p>
+        </>
+      )}
+    </Section>
   )
 }

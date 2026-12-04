@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useState } from "react"
-import { ChevronDownIcon, LifeBuoyIcon, SparklesIcon } from "lucide-react"
+import { CpuIcon, DownloadIcon, KeyRoundIcon, LifeBuoyIcon, SparklesIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { Confirm, PageTitle, Row, StatusPill, type Tone } from "@/components/common"
+import { ActionRow, Confirm, Disclosure, PageTitle, Row, Section, StatusPill, type Tone } from "@/components/common"
 import { TrustCard } from "@/components/trust"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
@@ -23,11 +21,12 @@ export function SystemPage() {
         <div className="grid gap-6">
           <DeviceCard />
           <UpdateCard />
+          <NewsCard />
         </div>
         <div className="grid gap-6">
           <TrustCard />
-          <AboutCard />
           <AccessCard />
+          <HelpCard />
         </div>
       </div>
     </>
@@ -68,7 +67,12 @@ function DeviceCard() {
   const SYS: Record<string, [string, string, string, number]> = {
     restart: ["Programm neu starten?", "Die Matrix ist dabei ein paar Sekunden aus.", "Startet neu…", 60],
     reboot: ["Raspberry Pi neu starten?", "Die Matrix ist etwa eine Minute dunkel.", "Pi startet neu…", 180],
-    poweroff: ["Raspberry Pi ausschalten?", "Danach muss er durch Aus- und Einstecken wieder gestartet werden.", "Pi wird ausgeschaltet…", 0],
+    poweroff: [
+      "Raspberry Pi ausschalten?",
+      "Danach muss er durch Aus- und Einstecken wieder gestartet werden.",
+      "Pi wird ausgeschaltet…",
+      0,
+    ],
   }
   const run = async (a: string) => {
     try {
@@ -86,58 +90,73 @@ function DeviceCard() {
     ["Version", state.commit ? `${state.version} (${state.commit})` : state.version],
   ]
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Gerät</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-5">
-        <form
-          className="grid gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            saveName()
-          }}
-        >
-          <Label htmlFor="devName">Name</Label>
-          <div className="flex gap-2">
-            <DeviceNameInput value={value} onChange={setName} />
-            <Button type="submit" variant="outline" disabled={name === null || name.trim() === current}>
-              Speichern
-            </Button>
+    <Section icon={CpuIcon} title="Gerät" description="Name, Adresse und Neustart.">
+      <form
+        className="grid gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          saveName()
+        }}
+      >
+        <Label htmlFor="devName">Name</Label>
+        <div className="flex gap-2">
+          <DeviceNameInput value={value} onChange={setName} />
+          <Button type="submit" variant="outline" disabled={name === null || name.trim() === current}>
+            Speichern
+          </Button>
+        </div>
+        <p className="text-sm text-muted-foreground">Erscheint im Browser und in Home Assistant.</p>
+      </form>
+      <Separator />
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
+        {facts.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd className="tabular truncate text-right">{v}</dd>
           </div>
-          <p className="text-sm text-muted-foreground">Erscheint im Browser und in Home Assistant.</p>
-        </form>
-        <Separator />
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
-          {facts.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-muted-foreground">{k}</dt>
-              <dd className="tabular truncate text-right">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </CardContent>
-      <CardFooter className="flex-wrap gap-2">
+        ))}
+      </dl>
+      <Separator />
+      <div className="grid gap-2">
         <Button
           variant={state.hello_left > 0 ? "secondary" : "outline"}
           className="w-full"
           onClick={() =>
-            api("POST", "/api/hello", { seconds: state.hello_left > 0 ? 0 : 20 })
+            api("POST", "/api/hello", {
+              seconds: state.hello_left > 0 ? 0 : 20,
+            })
               .then(refresh)
               .catch(() => {})
           }
         >
-          <span className="tabular">{state.hello_left > 0 ? `Startbildschirm ausblenden (${Math.ceil(state.hello_left)} s)` : "Startbildschirm zeigen"}</span>
+          <span className="tabular">
+            {state.hello_left > 0 ? `Startbildschirm ausblenden (${Math.ceil(state.hello_left)} s)` : "Startbildschirm zeigen"}
+          </span>
         </Button>
-        {(["restart", "reboot", "poweroff"] as const).map((a) => (
-          <Confirm key={a} title={SYS[a][0]} description={SYS[a][1]} action={a === "poweroff" ? "Ausschalten" : "Neu starten"} destructive={a === "poweroff"} onConfirm={() => run(a)}>
-            <Button variant={a === "poweroff" ? "destructive" : "outline"} className="flex-1">
-              {{ restart: "Programm neu starten", reboot: "Pi neu starten", poweroff: "Ausschalten" }[a]}
-            </Button>
-          </Confirm>
-        ))}
-      </CardFooter>
-    </Card>
+        <div className="flex flex-wrap gap-2">
+          {(["restart", "reboot", "poweroff"] as const).map((a) => (
+            <Confirm
+              key={a}
+              title={SYS[a][0]}
+              description={SYS[a][1]}
+              action={a === "poweroff" ? "Ausschalten" : "Neu starten"}
+              destructive={a === "poweroff"}
+              onConfirm={() => run(a)}
+            >
+              <Button variant={a === "poweroff" ? "destructive" : "outline"} className="flex-1">
+                {
+                  {
+                    restart: "Programm neu starten",
+                    reboot: "Pi neu starten",
+                    poweroff: "Ausschalten",
+                  }[a]
+                }
+              </Button>
+            </Confirm>
+          ))}
+        </div>
+      </div>
+    </Section>
   )
 }
 
@@ -203,124 +222,136 @@ function UpdateCard() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Updates</CardTitle>
-        <CardAction>
-          <StatusPill tone={pill[1]}>{pill[0]}</StatusPill>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        <p className="text-sm text-muted-foreground">{text}</p>
-        {!checking && a && a.behind > 0 && a.changes.length > 0 && (
-          <ul className="grid list-disc gap-1 pl-5 text-sm">
-            {a.changes.slice(0, 8).map((c, i) => (
-              <li key={i}>{c}</li>
-            ))}
-          </ul>
+    <Section
+      icon={DownloadIcon}
+      title="Updates"
+      description="Neue Versionen kommen von GitHub."
+      status={<StatusPill tone={pill[1]}>{pill[0]}</StatusPill>}
+    >
+      <p className="text-sm text-muted-foreground">{text}</p>
+      {!checking && a && a.behind > 0 && a.changes.length > 0 && (
+        <ul className="grid list-disc gap-1 pl-5 text-sm">
+          {a.changes.slice(0, 8).map((c, i) => (
+            <li key={i}>{c}</li>
+          ))}
+        </ul>
+      )}
+      {failed && <p className="text-sm text-destructive">Letztes Update: {u!.last!.message}.</p>}
+      <div className="flex flex-wrap gap-2">
+        {a && a.behind > 0 && !u?.pending && (
+          <Confirm
+            title="Update jetzt installieren?"
+            description="Die Matrix ist dabei kurz aus."
+            action="Installieren"
+            onConfirm={install}
+          >
+            <Button>Jetzt aktualisieren</Button>
+          </Confirm>
         )}
-        {failed && <p className="text-sm text-destructive">Letztes Update: {u!.last!.message}.</p>}
-        <div className="flex flex-wrap gap-2">
-          {a && a.behind > 0 && !u?.pending && (
-            <Confirm title="Update jetzt installieren?" description="Die Matrix ist dabei kurz aus." action="Installieren" onConfirm={install}>
-              <Button>Jetzt aktualisieren</Button>
-            </Confirm>
-          )}
-          <Button variant="outline" disabled={checking} onClick={() => load(true)}>
-            Nach Updates suchen
-          </Button>
-        </div>
-        <Separator />
-        <Row label="Nachts automatisch installieren" htmlFor="autoUp">
-          <Switch
-            id="autoUp"
-            checked={state.settings.system.auto_update}
-            onCheckedChange={(v) => patchSettings({ system: { auto_update: v } }).then(refresh).catch(() => {})}
+        <Button variant="outline" disabled={checking} onClick={() => load(true)}>
+          Nach Updates suchen
+        </Button>
+      </div>
+      <Separator />
+      <Row label="Nachts automatisch installieren" htmlFor="autoUp">
+        <Switch
+          id="autoUp"
+          checked={state.settings.system.auto_update}
+          onCheckedChange={(v) =>
+            patchSettings({ system: { auto_update: v } })
+              .then(refresh)
+              .catch(() => {})
+          }
+        />
+      </Row>
+      <Disclosure label="Update-Kanal">
+        <div className="grid gap-2">
+          <Label htmlFor="branch">Branch auf GitHub</Label>
+          <Input
+            id="branch"
+            spellCheck={false}
+            placeholder="main"
+            value={branch ?? state.settings.system.branch}
+            onChange={(e) => setBranch(e.target.value)}
+            onBlur={() => {
+              if (branch === null) return
+              const b = branch.trim() || "main"
+              setBranch(null)
+              if (b !== state.settings.system.branch)
+                patchSettings({ system: { branch: b } })
+                  .then(refresh)
+                  .then(() => load(true))
+                  .catch(() => {})
+            }}
           />
-        </Row>
-        <Collapsible>
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" className="w-full justify-between px-2 text-muted-foreground">
-              Update-Kanal
-              <ChevronDownIcon />
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent className="grid gap-2 pt-3">
-            <Label htmlFor="branch">Branch auf GitHub</Label>
-            <Input
-              id="branch"
-              spellCheck={false}
-              placeholder="main"
-              value={branch ?? state.settings.system.branch}
-              onChange={(e) => setBranch(e.target.value)}
-              onBlur={() => {
-                if (branch === null) return
-                const b = branch.trim() || "main"
-                setBranch(null)
-                if (b !== state.settings.system.branch)
-                  patchSettings({ system: { branch: b } })
-                    .then(refresh)
-                    .then(() => load(true))
-                    .catch(() => {})
-              }}
-            />
-            <p className="text-sm text-muted-foreground">
-              Nur zum Testen ändern. Standard ist <b className="text-foreground">main</b>.
-            </p>
-          </CollapsibleContent>
-        </Collapsible>
-      </CardContent>
-    </Card>
+          <p className="text-sm text-muted-foreground">
+            Nur zum Testen ändern. Standard ist <b className="text-foreground">main</b>.
+          </p>
+        </div>
+      </Disclosure>
+    </Section>
   )
 }
 
-function AboutCard() {
-  const [news, setNews] = useState<{ changes: string[]; at: number | null } | null>(null)
+const HELP: [string, string][] = [
+  [
+    "Die Matrix zeigt kein Cover",
+    "Prüfe unter Einrichtung, ob Spotify „Verbunden“ zeigt. Cover erscheinen nur, wenn wirklich etwas läuft.",
+  ],
+  ["Streifen oder Flackern", "Unter Einrichtung → Panel die Bauart prüfen. Bei Flackern die GPIO-Verzögerung um 1 erhöhen."],
+  [
+    "Panels sehen unterschiedlich aus",
+    "Unter Einrichtung → Panels angleichen die Graufläche zeigen und das auffälligste Panel herunterregeln.",
+  ],
+  ["Die Seite ist nicht erreichbar", "Die Matrix kurz vom Strom nehmen. Nach etwa einer Minute ist sie wieder da."],
+  ["Passwort vergessen", "Über SSH die Datei /var/lib/matrixd/auth.json löschen. Danach zeigt die Matrix einen neuen Code."],
+]
+
+function NewsCard() {
+  const [news, setNews] = useState<{
+    changes: string[]
+    at: number | null
+  } | null>(null)
   useEffect(() => {
     api<{ changes: string[]; at: number | null }>("GET", "/api/update/news", undefined, true)
       .then(setNews)
       .catch(() => {})
   }, [])
-  const HELP: [string, string][] = [
-    ["Die Matrix zeigt kein Cover", "Prüfe unter Einrichtung, ob Spotify „Verbunden“ zeigt. Cover erscheinen nur, wenn wirklich etwas läuft."],
-    ["Streifen oder Flackern", "Unter Einrichtung → Panel die Bauart prüfen. Bei Flackern die GPIO-Verzögerung um 1 erhöhen."],
-    ["Die Seite ist nicht erreichbar", "Die Matrix kurz vom Strom nehmen. Nach etwa einer Minute ist sie wieder da."],
-    ["Passwort vergessen", "Über SSH die Datei /var/lib/matrixd/auth.json löschen. Danach zeigt die Matrix einen neuen Code."],
-  ]
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <SparklesIcon className="size-4 text-primary" /> Neu in dieser Version
-        </CardTitle>
-        {news?.at && <CardDescription>Installiert am {new Date(news.at * 1000).toLocaleDateString("de-DE")}</CardDescription>}
-      </CardHeader>
-      <CardContent className="grid gap-5">
-        {news && news.changes.length > 0 ? (
-          <ul className="grid list-disc gap-1 pl-5 text-sm">
-            {news.changes.slice(0, 8).map((c, i) => (
-              <li key={i}>{c}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">Nach dem nächsten Update steht hier, was sich geändert hat.</p>
-        )}
-        <Separator />
-        <div className="grid gap-3">
-          <p className="flex items-center gap-2 text-sm font-medium">
-            <LifeBuoyIcon className="size-4 text-muted-foreground" /> Hilfe
-          </p>
-          <Accordion type="single" collapsible className="-mt-1">
-            {HELP.map(([q, a]) => (
-              <AccordionItem key={q} value={q} className="border-b-0">
-                <AccordionTrigger className="py-2 font-normal">{q}</AccordionTrigger>
-                <AccordionContent className="text-muted-foreground">{a}</AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
-        </div>
-      </CardContent>
-    </Card>
+    <Section
+      icon={SparklesIcon}
+      title="Neu in dieser Version"
+      description={
+        news?.at
+          ? `Installiert am ${new Date(news.at * 1000).toLocaleDateString("de-DE")}.`
+          : "Was sich mit dem letzten Update geändert hat."
+      }
+    >
+      {news && news.changes.length > 0 ? (
+        <ul className="grid list-disc gap-1 pl-5 text-sm">
+          {news.changes.slice(0, 8).map((c, i) => (
+            <li key={i}>{c}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">Nach dem nächsten Update steht hier, was sich geändert hat.</p>
+      )}
+    </Section>
+  )
+}
+
+function HelpCard() {
+  return (
+    <Section icon={LifeBuoyIcon} title="Hilfe" description="Wenn etwas nicht so läuft, wie es soll.">
+      <Accordion type="single" collapsible className="-my-2">
+        {HELP.map(([q, a]) => (
+          <AccordionItem key={q} value={q}>
+            <AccordionTrigger className="font-normal">{q}</AccordionTrigger>
+            <AccordionContent className="text-muted-foreground">{a}</AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
+    </Section>
   )
 }
 
@@ -344,68 +375,70 @@ function AccessCard() {
     toast.success("Passwort geändert")
   }
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Zugang</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        <Collapsible open={open} onOpenChange={setOpen}>
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" className="w-full justify-between px-2">
-              Passwort ändern
-              <ChevronDownIcon className={open ? "rotate-180 transition-transform" : "transition-transform"} />
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <form
-              className="grid gap-4 pt-3"
-              onSubmit={(e) => {
-                e.preventDefault()
-                save()
-              }}
-            >
-              <div className="grid gap-2">
-                <Label htmlFor="pwOld">Aktuelles Passwort</Label>
-                <Input id="pwOld" type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-2">
-                  <Label htmlFor="pwNew">Neues Passwort</Label>
-                  <Input id="pwNew" type="password" autoComplete="new-password" minLength={8} value={nw} onChange={(e) => setNw(e.target.value)} />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="pwNew2">Wiederholen</Label>
-                  <Input id="pwNew2" type="password" autoComplete="new-password" minLength={8} value={nw2} onChange={(e) => setNw2(e.target.value)} />
-                </div>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-muted-foreground">Andere Geräte werden danach abgemeldet.</span>
-                <Button type="submit">Speichern</Button>
-              </div>
-            </form>
-          </CollapsibleContent>
-        </Collapsible>
-        <Separator />
-        <form method="post" action="/logout" className="flex items-center justify-between gap-3">
-          <span className="text-sm text-muted-foreground">Auf diesem Gerät abmelden.</span>
+    <Section icon={KeyRoundIcon} title="Zugang" description="Passwort und angemeldete Geräte.">
+      <form method="post" action="/logout">
+        <ActionRow text="Auf diesem Gerät abmelden.">
           <Button type="submit" variant="outline">
             Abmelden
           </Button>
+        </ActionRow>
+      </form>
+      <ActionRow text="Überall abmelden, z. B. wenn ein Handy verloren ging.">
+        <Confirm
+          title="Überall abmelden?"
+          description="Alle Geräte, auch dieses, müssen sich danach neu anmelden. Das Passwort bleibt gleich."
+          action="Überall abmelden"
+          onConfirm={() =>
+            api("POST", "/api/logout-all")
+              .then(() => (location.href = "/login"))
+              .catch(() => {})
+          }
+        >
+          <Button variant="outline">Überall abmelden</Button>
+        </Confirm>
+      </ActionRow>
+      <Disclosure label="Passwort ändern" open={open} onOpenChange={setOpen}>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            save()
+          }}
+        >
+          <div className="grid gap-2">
+            <Label htmlFor="pwOld">Aktuelles Passwort</Label>
+            <Input id="pwOld" type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor="pwNew">Neues Passwort</Label>
+              <Input
+                id="pwNew"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                value={nw}
+                onChange={(e) => setNw(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="pwNew2">Wiederholen</Label>
+              <Input
+                id="pwNew2"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                value={nw2}
+                onChange={(e) => setNw2(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm text-muted-foreground">Andere Geräte werden danach abgemeldet.</span>
+            <Button type="submit">Speichern</Button>
+          </div>
         </form>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm text-muted-foreground">Überall abmelden, z. B. wenn ein Handy verloren ging.</span>
-          <Button
-            variant="ghost"
-            onClick={() =>
-              api("POST", "/api/logout-all")
-                .then(() => (location.href = "/login"))
-                .catch(() => {})
-            }
-          >
-            Überall abmelden
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+      </Disclosure>
+    </Section>
   )
 }

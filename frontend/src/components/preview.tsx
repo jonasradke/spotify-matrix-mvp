@@ -1,12 +1,38 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
 
+import { Dot } from "@/components/common"
+import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
+
+const SCREENS: Record<string, string> = {
+  now_playing: "Zeigt Musik",
+  clock: "Zeigt die Uhr",
+  clock_date: "Zeigt Uhr und Datum",
+  off: "Dunkel",
+  setup: "Zeigt den Einrichtungs-Code",
+  updating: "Update läuft",
+  hello: "Zeigt den Startbildschirm",
+  test: "Zeigt das Testbild",
+  calibrate: "Zeigt die Graufläche zum Angleichen",
+}
 
 /* One websocket for the whole page; every <Preview> draws the latest frame. */
 
-type Live = { connected: boolean; width: number; height: number; frame: Uint8Array | null; seq: number }
+type Live = {
+  connected: boolean
+  width: number
+  height: number
+  frame: Uint8Array | null
+  seq: number
+}
 
-let live: Live = { connected: false, width: 64, height: 64, frame: null, seq: 0 }
+let live: Live = {
+  connected: false,
+  width: 64,
+  height: 64,
+  frame: null,
+  seq: 0,
+}
 const listeners = new Set<() => void>()
 let started = false
 
@@ -82,13 +108,28 @@ export function Preview({ className }: { className?: string }) {
 
   return (
     <div className={cn("overflow-hidden rounded-xl bg-black p-3 ring-1 ring-border", className)}>
-      <canvas
-        ref={ref}
-        width={SIZE}
-        height={SIZE}
-        aria-label="Live-Vorschau der Matrix"
-        className="block aspect-square w-full"
-      />
+      <canvas ref={ref} width={SIZE} height={SIZE} aria-label="Live-Vorschau der Matrix" className="block aspect-square w-full" />
+    </div>
+  )
+}
+
+/** The live preview with what the panel shows right now underneath: the same everywhere. */
+export function LivePreview({ className }: { className?: string }) {
+  const { state } = useStore()
+  const live = useLive()
+  return (
+    <div className={cn("grid gap-3", className)}>
+      <Preview />
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Dot tone={live.connected ? "ok" : "muted"} pulse={live.connected} />
+        <span>{live.connected ? "Live" : "Verbinde…"}</span>
+        <span aria-hidden>·</span>
+        <span className="truncate">
+          {state?.display_error
+            ? "Nur Vorschau – die Matrix selbst ist aus"
+            : (state?.screen && SCREENS[state.screen]) || state?.screen || "–"}
+        </span>
+      </div>
     </div>
   )
 }

@@ -2,13 +2,12 @@ import { useCallback, useEffect, useState } from "react"
 import { CheckIcon, CopyIcon, ExternalLinkIcon, InfoIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { Confirm, StatusPill, type Tone } from "@/components/common"
+import { Confirm, Disclosure, StatusPill, type Tone } from "@/components/common"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarBadge, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { api, type SetupInfo, type SpotifyStatus } from "@/lib/api"
@@ -120,7 +119,8 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
       <AlertTitle>Bitte über die richtige Adresse öffnen</AlertTitle>
       <AlertDescription>
         <p>
-          Spotify leitet nach der Anmeldung zu <b className="text-foreground">{target.host}</b> zurück. Öffne die Einrichtung über diese Adresse.
+          Spotify leitet nach der Anmeldung zu <b className="text-foreground">{target.host}</b> zurück. Öffne die Einrichtung über diese
+          Adresse.
         </p>
         <Button asChild size="sm" variant="outline" className="mt-3">
           <a href={`${target.origin}/#setup`}>{target.host} öffnen</a>
@@ -182,7 +182,12 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
         <Step n={1}>
           <p>
             Öffne das{" "}
-            <a className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4" href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">
+            <a
+              className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4"
+              href="https://developer.spotify.com/dashboard"
+              target="_blank"
+              rel="noopener"
+            >
               Spotify Developer Dashboard <ExternalLinkIcon className="size-3.5" />
             </a>
             , melde dich an und klicke auf <b>Create app</b>.
@@ -240,7 +245,10 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
               <Button
                 variant="ghost"
                 onClick={() =>
-                  api("PATCH", "/api/credentials", { spotify_client_id: "", spotify_client_secret: "" })
+                  api("PATCH", "/api/credentials", {
+                    spotify_client_id: "",
+                    spotify_client_secret: "",
+                  })
                     .then(() => {
                       setEditing(false)
                       reload()
@@ -255,13 +263,8 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
           </div>
         </Step>
       </ol>
-      <Collapsible>
-        <CollapsibleTrigger asChild>
-          <Button variant="link" className="h-auto justify-start px-0 text-muted-foreground">
-            Ich öffne die Matrix über eine andere Adresse
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="grid gap-2 pt-2">
+      <Disclosure label="Ich öffne die Matrix über eine andere Adresse">
+        <div className="grid gap-2">
           <Label htmlFor="spRedirect">Redirect URI (nur ändern, wenn nötig)</Label>
           <Input
             id="spRedirect"
@@ -270,8 +273,8 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
             value={redirect ?? c?.spotify_redirect_uri ?? ""}
             onChange={(e) => setRedirect(e.target.value)}
           />
-        </CollapsibleContent>
-      </Collapsible>
+        </div>
+      </Disclosure>
     </div>
   )
 }
@@ -281,7 +284,12 @@ export function SpotifyPill({ status }: { status: SpotifyStatus }) {
   return <StatusPill tone={k}>{t}</StatusPill>
 }
 
-type Profile = { name: string; image: string | null; product: string | null; url: string | null }
+type Profile = {
+  name: string
+  image: string | null
+  product: string | null
+  url: string | null
+}
 
 /** The signed-in Spotify account: picture, name, plan, and what to do with it. */
 function SpotifyAccount({ error, onLogout }: { error: boolean; onLogout: () => void }) {
