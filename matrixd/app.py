@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import os
 import signal
@@ -20,6 +21,7 @@ from .credentials import SecretStore
 from .config import SettingsStore
 from .display.compositor import Compositor
 from .display.driver import EmulatorDriver
+from .display.refresh import auto_limit
 from .display.safe import clear_failure, start_hardware
 from . import spotify_app as spotify_app_module
 from .display.tuning import NAMES, PI5_UNSUPPORTED, family, pi_model, tuned
@@ -110,6 +112,12 @@ async def run(opts: Options) -> None:
     elif not opts.emulator:
         # Never let the panel take the web UI down: on failure we run with the preview only.
         run_cfg, state.tuning = tuned(cfg, model)
+        if run_cfg.auto_tune and run_cfg.limit_refresh_rate_hz == 0 and family(model) is not None:
+            # cap the refresh just below what this panel holds reliably: no flicker from a wobbling rate
+            limit, state.refresh_info = auto_limit(run_cfg, model, opts.data_dir)
+            if limit:
+                run_cfg = dataclasses.replace(run_cfg, limit_refresh_rate_hz=limit)
+                state.tuning["limit_refresh_rate_hz"] = limit
         if state.tuning:
             log.info("auto-tuned for %s: %s", model, state.tuning)
         hardware, state.display_error = start_hardware(run_cfg, opts.priv_user, opts.data_dir)

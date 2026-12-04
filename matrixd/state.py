@@ -51,5 +51,6 @@ class AppState:
     web_host: str = "matrix.local"  # address shown on the startup screen
     pi_model: Optional[str] = None  # e.g. "Raspberry Pi 4"; None on a PC
     tuning: dict = field(default_factory=dict)  # panel values chosen for this Pi
+    refresh_info: dict = field(default_factory=dict)  # measured refresh rates (display/refresh.py)
     display_error: Optional[str] = None  # the LED panel is not running; web UI and preview still are
     extras: dict = field(default_factory=dict)

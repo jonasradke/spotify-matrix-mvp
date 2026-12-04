@@ -312,3 +312,34 @@ def test_calibrate_screen(tmp_path):
     assert img.getpixel((10, 10)) == (100, 100, 100)
     assert img.getpixel((127, 127)) == (100, 100, 100)
     assert (0, 0, 0) in {img.getpixel((x, y)) for x in range(64, 80) for y in range(0, 12)}  # "2" in panel 2
+
+
+def test_refresh_limit_from_measurement(tmp_path):
+    from matrixd.config import MatrixSettings
+    from matrixd.display import refresh
+
+    out = "\b\b\b\b 219.0Hz (lowest: 150.0Hz)" * 1 + "".join(f"\b\b{200 + i % 40:6.1f}Hz" for i in range(500))
+    samples = refresh.parse(out)
+    assert 150.0 not in samples and len(samples) == 501
+    limit, info = refresh.limit_for([150.0] * 50 + [200 + i % 40 for i in range(500)])  # slow start ignored
+    assert limit == int(200 * refresh.HEADROOM) and info["lowest_hz"] == 200
+    assert refresh.limit_for([200.0] * 10)[0] == 0  # too few samples: no cap
+    assert refresh.limit_for([50.0] * 100)[0] == 0  # too slow to trust
+
+    calls = []
+
+    def fake(cfg):
+        calls.append(cfg)
+        return [210.0] * 200
+
+    cfg = MatrixSettings()
+    assert refresh.auto_limit(cfg, "Raspberry Pi 4", tmp_path, measure=fake)[0] == 199
+    assert refresh.auto_limit(cfg, "Raspberry Pi 4", tmp_path, measure=fake)[0] == 199
+    assert len(calls) == 1  # cached
+    refresh.auto_limit(MatrixSettings(pwm_bits=9), "Raspberry Pi 4", tmp_path, measure=fake)
+    assert len(calls) == 2  # panel settings changed: measured again
+
+    def broken(cfg):
+        raise RuntimeError("no panel")
+
+    assert refresh.auto_limit(MatrixSettings(pwm_bits=8), None, tmp_path, measure=broken)[0] == 0

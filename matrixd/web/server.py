@@ -281,6 +281,7 @@ def create_app(
             "test_left": round(max(0.0, state.test_until - time.monotonic()), 1),
             "calibrate_left": round(max(0.0, state.calibrate_until - time.monotonic()), 1),
             "tuning": state.tuning,
+            "refresh": state.refresh_info,
         }
 
     @app.patch("/api/settings", dependencies=user)

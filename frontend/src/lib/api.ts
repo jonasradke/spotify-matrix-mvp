@@ -49,6 +49,7 @@ export type AppState = {
   test_left: number
   calibrate_left: number
   tuning: Partial<Record<keyof MatrixSettings, number>>
+  refresh: { lowest_hz?: number; median_hz?: number; error?: string }
 }
 
 export type NowPlaying = {

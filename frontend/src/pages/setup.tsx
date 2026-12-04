@@ -141,8 +141,11 @@ function PanelCard() {
               label="Automatisch an den Pi anpassen"
               hint={
                 state.pi_model
-                  ? `Erkannt: ${state.pi_model}. Stellt die GPIO-Verzögerung${state.tuning.pwm_bits !== undefined ? " und die PWM-Bits" : ""} passend ein.`
-                  : "Stellt die GPIO-Verzögerung passend zum Raspberry Pi ein."
+                  ? `Erkannt: ${state.pi_model}. Stellt die GPIO-Verzögerung${state.tuning.pwm_bits !== undefined ? ", die PWM-Bits" : ""} und die Bildrate passend ein.` +
+                    (state.tuning.limit_refresh_rate_hz
+                      ? ` Gemessen: ${state.refresh.lowest_hz}–${state.refresh.median_hz} Hz, begrenzt auf ${state.tuning.limit_refresh_rate_hz} Hz gegen Flackern.`
+                      : "")
+                  : "Stellt die GPIO-Verzögerung und die Bildrate passend zum Raspberry Pi ein."
               }
               htmlFor="m_auto"
             >
