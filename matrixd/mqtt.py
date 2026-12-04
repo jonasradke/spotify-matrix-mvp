@@ -38,7 +38,9 @@ PUBLISH_INTERVAL = 1.0
 MODES = {"Automatisch": None, "Uhr": "clock", "Uhr + Datum": "clock_date", "Aus": "off"}
 IDLE_MODES = {"Uhr": "clock", "Uhr + Datum": "clock_date", "Aus": "off"}
 SCREEN_NAMES = {"now_playing": "Musik", "clock": "Uhr", "clock_date": "Uhr + Datum",
-                "message": "Nachricht", "off": "Aus"}
+                "message": "Nachricht", "off": "Aus",
+                "hello": "Startbildschirm", "test": "Testbild",
+                "updating": "Update", "setup": "Einrichtung"}
 SPOTIFY_NAMES = {"ok": "Verbunden", "unlinked": "Nicht verbunden", "relink": "Neu verbinden",
                  "error": "Fehler", "unconfigured": "Nicht eingerichtet"}
 
