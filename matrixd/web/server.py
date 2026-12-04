@@ -74,6 +74,7 @@ def create_app(
     spotify_source=None,
     auth: Auth | None = None,
     on_restart: Callable[[], None] | None = None,
+    on_display_retry: Callable[[], None] | None = None,
     pairing: Pairing | None = None,
     credentials=None,
     mqtt=None,
@@ -202,7 +203,8 @@ def create_app(
 
     @app.get("/health")
     def health() -> dict:
-        return {"ok": True, "screen": compositor.current_key if compositor else None,
+        return {"ok": True, "display": "error" if state.display_error else "ok",
+                "screen": compositor.current_key if compositor else None,
                 "frames": compositor.frames_rendered if compositor else None}
 
     # --- API -------------------------------------------------------------------
@@ -213,6 +215,7 @@ def create_app(
             "version": __version__,
             "commit": (updater.current() or "")[:7] if updater else "",
             "updating": state.updating,
+            "display_error": state.display_error,
             "screen": compositor.current_key if compositor else None,
             "force_mode": state.force_mode,
             "spotify": state.spotify_status,
@@ -238,6 +241,13 @@ def create_app(
     @app.post("/api/mode", dependencies=user)
     def set_mode(m: ModeIn) -> dict:
         state.force_mode = m.mode
+        return {"ok": True}
+
+    @app.post("/api/display/retry", dependencies=user)
+    async def display_retry() -> dict:
+        if on_display_retry is None:
+            raise HTTPException(501, "Nicht verfügbar")
+        asyncio.get_running_loop().call_later(0.5, on_display_retry)
         return {"ok": True}
 
     @app.post("/api/system", dependencies=user)

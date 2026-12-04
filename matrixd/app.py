@@ -17,6 +17,7 @@ from .credentials import SecretStore
 from .config import SettingsStore
 from .display.compositor import Compositor
 from .display.driver import EmulatorDriver
+from .display.safe import clear_failure, start_hardware
 from .display.tee import TeeDriver
 from .screens import default_screens
 from .sources.art import ArtCache
@@ -91,12 +92,15 @@ async def run(opts: Options) -> None:
     cfg = store.current.matrix
     preview = EmulatorDriver(cfg.width, cfg.height)
     preview.bind_loop(asyncio.get_running_loop())
-    if opts.emulator:
-        driver = preview
-    else:
-        from .display.driver import HardwareDriver
+    driver = preview
+    if not opts.emulator:
+        # Never let the panel take the web UI down: on failure we run with the preview only.
+        hardware, state.display_error = start_hardware(cfg, opts.priv_user, opts.data_dir)
+        if hardware is not None:
+            def panel_error(msg: str) -> None:
+                state.display_error = msg
 
-        driver = TeeDriver(HardwareDriver(cfg, opts.priv_user), preview)
+            driver = TeeDriver(hardware, preview, on_error=panel_error)
 
     # From here on we run as the unprivileged user (on the Pi): files we write belong to it.
     store.save()  # write defaults / normalised values on first start
@@ -138,6 +142,10 @@ async def run(opts: Options) -> None:
         for srv, _ in servers:
             srv.should_exit = True
 
+    def retry_display() -> None:
+        clear_failure(opts.data_dir)
+        shutdown()  # systemd starts us again, and the panel is tried again
+
     auth = Auth(opts.data_dir / "auth.json")
     pairing = Pairing()
     if not auth.configured:
@@ -145,6 +153,7 @@ async def run(opts: Options) -> None:
         log.warning("no web password yet: open https://%s and enter the code shown on the panel (%s)", host, pairing.code)
     app = create_app(store, state, preview, compositor, spotify, spotify_source, auth=auth,
                      on_restart=shutdown,  # systemd (Restart=always) starts us again
+                     on_display_retry=None if opts.emulator else retry_display,
                      pairing=pairing, credentials=credentials, mqtt=mqtt, updater=updater, web_host=host)
 
     def server(asgi, sock, **ssl) -> None:

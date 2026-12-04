@@ -86,8 +86,11 @@ install() {  # install <commit>
 
 touch "$RUNNING"; chmod 644 "$RUNNING"
 trap 'rm -f "$RUNNING"' EXIT
+# A panel that ran before the update must still run after it (the web UI alone is not enough).
+panel_ok() { curl -fsS -m 3 "$HEALTH" 2>/dev/null | grep -q '"display":"ok"'; }
+PANEL_WAS_OK=0; panel_ok && PANEL_WAS_OK=1
 report installing "Update wird installiert" "$PREV" "$NEW"
-if install "$NEW" && systemctl restart matrixd && healthy; then
+if install "$NEW" && systemctl restart matrixd && healthy && { [ $PANEL_WAS_OK = 0 ] || panel_ok; }; then
   report ok "Aktualisiert" "$PREV" "$NEW"
   exit 0
 fi

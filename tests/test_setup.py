@@ -205,3 +205,22 @@ def test_legacy_import_without_files(tmp_path):
     (tmp_path / "old").mkdir()
     assert import_legacy(tmp_path / "old", tmp_path / "data") == ["settings (defaults)"]
     assert SettingsStore(tmp_path / "data" / "settings.json").current.matrix.hardware_mapping == "adafruit-hat-pwm"
+
+
+def test_display_error_is_reported_and_retry_offered(tmp_path):
+    called = []
+    c, state, auth, pairing, _ = make(tmp_path, on_display_retry=lambda: called.append(1))
+    with c:
+        assert c.get("/health").json()["display"] == "ok"
+        state.display_error = "Die Matrix konnte nicht gestartet werden: x"
+        assert c.get("/health").json()["display"] == "error"  # the web UI itself stays up
+        setup_post(c, pairing.code)
+        assert c.get("/api/state").json()["display_error"].startswith("Die Matrix")
+        assert c.post("/api/display/retry", json={}).status_code == 200
+
+
+def test_display_retry_unavailable_in_emulator(tmp_path):
+    c, state, auth, pairing, _ = make(tmp_path)
+    with c:
+        setup_post(c, pairing.code)
+        assert c.post("/api/display/retry", json={}).status_code == 501

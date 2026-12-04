@@ -50,4 +50,5 @@ class AppState:
     spotify_status: str = "unlinked"  # unconfigured | unlinked | ok | error | relink
     pairing_code: Optional[str] = None  # set while no web password exists: shown on the panel
     updating: bool = False  # an update is being installed
+    display_error: Optional[str] = None  # the LED panel is not running; web UI and preview still are
     extras: dict = field(default_factory=dict)

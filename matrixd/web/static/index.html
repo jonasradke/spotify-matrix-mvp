@@ -136,6 +136,9 @@
                font:13px/1.45 ui-monospace, Consolas, monospace; word-break:break-all; }
   .notice { display:flex; gap:16px; align-items:center; background:var(--card); border:1px solid #3d3313; border-radius:var(--radius); padding:16px 20px; }
   .notice .grow { display:grid; gap:2px; flex:1; min-width:0; }
+  .notice.err { border-color:#5a2626; }
+  .card .notice { padding:12px 14px; border-radius:12px; background:var(--field); }
+  @media (max-width: 560px) { .notice { flex-direction:column; align-items:stretch; } .notice .row > button { flex:1; } }
   .changes { margin:0; padding-left:18px; color:var(--muted); font-size:14px; display:grid; gap:4px; }
   details > summary { cursor:pointer; color:var(--muted); font-size:14px; list-style:none; width:max-content; max-width:100%; }
   details > summary:hover { color:var(--text); }
@@ -173,6 +176,10 @@
   <!-- ============================== START ============================== -->
   <section class="view" data-view="start">
     <h1 class="sr-only">Start</h1>
+    <div class="notice err" id="dispErr" hidden>
+      <div class="grow"><b>Die Matrix zeigt gerade nichts an</b><span class="sub" data-disp-msg></span></div>
+      <div class="row" style="flex-wrap:wrap"><button data-goto="setup">Panel prüfen</button><button class="primary" data-disp-retry>Erneut versuchen</button></div>
+    </div>
     <div class="grid2">
       <div>
         <div class="panel"><canvas id="c" width="768" height="768" aria-label="Live-Vorschau der Matrix"></canvas></div>
@@ -311,6 +318,10 @@
       <div class="stack">
         <div class="card">
           <h2>Panel <span class="pill num" id="panelPill"></span></h2>
+          <div class="notice err" id="dispErr2" hidden>
+            <div class="grow"><span class="sub" data-disp-msg></span></div>
+            <button data-disp-retry>Erneut versuchen</button>
+          </div>
           <label class="field">Bauart
             <select id="preset">
               <option value="single64">1 Panel 64×64 (Adafruit-HAT)</option>
@@ -497,7 +508,9 @@ let S = null, matrixLoaded = false, lastQuiet = { start: '22:00', end: '07:00' }
 async function refresh() {
   try { S = await api('GET', '/api/state'); } catch { return; }
   const d = S.settings.display, i = S.settings.idle;
-  $('screenName').textContent = SCREENS[S.screen] || S.screen || '–';
+  $('screenName').textContent = S.display_error ? 'Nur Vorschau – die Matrix selbst ist aus' : SCREENS[S.screen] || S.screen || '–';
+  $('dispErr').hidden = $('dispErr2').hidden = !S.display_error;
+  all('[data-disp-msg]').forEach(el => el.textContent = S.display_error || '');
   all('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', (S.force_mode || '') === b.dataset.mode));
   setIfIdle($('bri'), d.brightness); $('briVal').textContent = $('bri').value + ' %';
   $('msgClear').hidden = !S.message;
@@ -651,6 +664,11 @@ $('panelSave').onclick = async () => {
   try { await api('PATCH', '/api/settings', { matrix: readMatrix() }); await api('POST', '/api/system', { action: 'restart' }); } catch { return; }
   waitForRestart('Panel wird neu eingestellt…');
 };
+
+all('[data-disp-retry]').forEach(b => b.onclick = async () => {
+  try { await api('POST', '/api/display/retry'); } catch { return; }
+  waitForRestart('Matrix wird neu gestartet…');
+});
 
 /* ---------- setup: home assistant ---------- */
 $('haOn').onchange = async e => {
