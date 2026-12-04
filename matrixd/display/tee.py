@@ -39,6 +39,9 @@ class TeeDriver:
         self.mirror.show(frame, brightness)
         self._panel(self.primary.show, frame, brightness)
 
+    def set_panel_gains(self, gains: list) -> None:
+        self._panel(self.primary.set_panel_gains, gains)
+
     def clear(self) -> None:
         self.mirror.clear()
         self._panel(self.primary.clear)

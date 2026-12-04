@@ -26,7 +26,7 @@ export type MatrixSettings = {
 }
 
 export type Settings = {
-  display: { brightness: number; show_progress: boolean; progress_color: string; progress_use_accent: boolean; font: FontFamily }
+  display: { brightness: number; show_progress: boolean; progress_color: string; progress_use_accent: boolean; font: FontFamily; panel_gains: number[][] }
   idle: { mode: "off" | "clock" | "clock_date"; color: string; quiet_start: string; quiet_end: string }
   matrix: MatrixSettings
   system: { name: string; onboarded: boolean; auto_update: boolean; update_hour: number; branch: string }
@@ -47,6 +47,7 @@ export type AppState = {
   pi_model: string | null
   hello_left: number
   test_left: number
+  calibrate_left: number
   tuning: Partial<Record<keyof MatrixSettings, number>>
 }
 

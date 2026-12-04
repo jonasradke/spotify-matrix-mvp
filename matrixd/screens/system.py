@@ -125,3 +125,20 @@ class TestPatternScreen(Screen):
                         x = x0 + i * (block + gap)
                         draw.rectangle((x, y, x + block - 1, y + block - 1), fill=c)
         return img
+
+
+class CalibrateScreen(Screen):
+    """An even grey field over all panels, for matching their brightness and tint
+    (settings.display.panel_gains). The panel being adjusted shows its number in a corner."""
+
+    def render(self, ctx: RenderContext) -> Image.Image:
+        level = max(0, min(255, ctx.state.calibrate_level))
+        img = Image.new("RGB", (ctx.width, ctx.height), (level, level, level))
+        i = ctx.state.calibrate_panel
+        m = ctx.settings.matrix
+        per_row = max(1, ctx.width // m.cols)
+        if 0 <= i < per_row * max(1, ctx.height // m.rows):
+            x, y = (i % per_row) * m.cols, (i // per_row) * m.rows
+            ink = (0, 0, 0) if level > 60 else (255, 255, 255)
+            fonts.draw_text(ImageDraw.Draw(img), (x + 3, y + 3), str(i + 1), ink, scale=1)
+        return img

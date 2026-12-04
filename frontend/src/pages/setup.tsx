@@ -4,6 +4,7 @@ import { toast } from "sonner"
 
 import { DisplayErrorAlert, Row, StatusPill } from "@/components/common"
 import { PresetPicker } from "@/components/panel"
+import { PanelMatchCard } from "@/components/panel-match"
 import { SpotifyLogo, SpotifyPill, SpotifySetup, useSetupInfo } from "@/components/spotify"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -38,6 +39,7 @@ export function SetupPage() {
         </Card>
         <div className="grid gap-6">
           <PanelCard />
+          <PanelMatchCard />
           <HomeAssistantCard info={info} reload={load} />
         </div>
       </div>

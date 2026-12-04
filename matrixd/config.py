@@ -41,6 +41,23 @@ def _int(value: Any, default: int, lo: int, hi: int) -> int:
         return default
 
 
+GAIN_MIN = 40
+MAX_PANELS = 24
+
+
+def _gains(value: Any) -> list:
+    """Per-panel [r, g, b] percentages; anything unreadable counts as 100 (no change)."""
+    if not isinstance(value, list):
+        return []
+    out = []
+    for g in value[:MAX_PANELS]:
+        g = g if isinstance(g, list) and len(g) == 3 else [100, 100, 100]
+        out.append([_int(c, 100, GAIN_MIN, 100) for c in g])
+    while out and out[-1] == [100, 100, 100]:  # trailing neutral panels need not be stored
+        out.pop()
+    return out
+
+
 def _bool(value: Any, default: bool) -> bool:
     if isinstance(value, bool):
         return value
@@ -63,6 +80,10 @@ class DisplaySettings:
     progress_color: str = "#1ED760"
     progress_use_accent: bool = False  # use the album's accent colour instead
     font: str = "modern"  # one of fonts.FAMILIES
+    # Per-panel colour correction, [red, green, blue] in percent (40..100), panels counted
+    # left to right, top to bottom. Panels from different batches differ in brightness and
+    # tint; the brighter ones are turned down to match. Empty = no correction.
+    panel_gains: list = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, d: dict) -> "DisplaySettings":
@@ -73,6 +94,7 @@ class DisplaySettings:
             progress_color=_color(d.get("progress_color"), x.progress_color),
             progress_use_accent=_bool(d.get("progress_use_accent"), x.progress_use_accent),
             font=_choice(d.get("font"), x.font, FONT_FAMILIES),
+            panel_gains=_gains(d.get("panel_gains")),
         )
 
 

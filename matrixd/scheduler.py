@@ -11,7 +11,7 @@ from datetime import datetime
 from .config import Settings
 from .state import AppState
 
-SCREEN_KEYS = ("updating", "setup", "test", "hello", "now_playing", "clock", "clock_date", "off")
+SCREEN_KEYS = ("updating", "setup", "calibrate", "test", "hello", "now_playing", "clock", "clock_date", "off")
 PAUSE_GRACE_S = 2.0  # stay on the cover this long after pausing (no clock flash when skipping)
 
 
@@ -34,6 +34,8 @@ def choose_screen(settings: Settings, state: AppState, now: datetime, monotonic:
         return "updating"
     if state.pairing_code:
         return "setup"
+    if monotonic < state.calibrate_until:
+        return "calibrate"
     if monotonic < state.test_until:
         return "test"
     if monotonic < state.hello_until:

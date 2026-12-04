@@ -58,6 +58,12 @@ class TestIn(BaseModel):
     seconds: float = Field(default=60, ge=0, le=600)
 
 
+class CalibrateIn(BaseModel):
+    seconds: float = Field(default=300, ge=0, le=1800)
+    level: int = Field(default=160, ge=8, le=255)
+    panel: int = Field(default=-1, ge=-1, le=23)
+
+
 class SystemIn(BaseModel):
     action: str = Field(pattern=r"^(restart|reboot|poweroff)$")
 
@@ -273,6 +279,7 @@ def create_app(
             # seconds the startup screen / test pattern still show (for the buttons)
             "hello_left": round(max(0.0, state.hello_until - time.monotonic()), 1),
             "test_left": round(max(0.0, state.test_until - time.monotonic()), 1),
+            "calibrate_left": round(max(0.0, state.calibrate_until - time.monotonic()), 1),
             "tuning": state.tuning,
         }
 
@@ -339,7 +346,7 @@ def create_app(
         state.hello_from = time.monotonic()
         state.hello_until = state.hello_from + h.seconds if h.seconds else 0.0
         if h.seconds:
-            state.test_until = 0.0  # one at a time: the newest wins
+            state.test_until = state.calibrate_until = 0.0  # one at a time: the newest wins
         return {"ok": True}
 
     @app.post("/api/testpattern", dependencies=user)
@@ -347,7 +354,17 @@ def create_app(
         """Show the test pattern for finding panel faults; seconds=0 ends it."""
         state.test_until = time.monotonic() + h.seconds if h.seconds else 0.0
         if h.seconds:
-            state.hello_until = 0.0  # one at a time: the newest wins
+            state.hello_until = state.calibrate_until = 0.0  # one at a time: the newest wins
+        return {"ok": True}
+
+    @app.post("/api/calibrate", dependencies=user)
+    def calibrate(h: CalibrateIn) -> dict:
+        """Show an even grey field to match the panels; seconds=0 ends it."""
+        state.calibrate_until = time.monotonic() + h.seconds if h.seconds else 0.0
+        state.calibrate_level = h.level
+        state.calibrate_panel = h.panel
+        if h.seconds:
+            state.test_until = state.hello_until = 0.0  # one at a time: the newest wins
         return {"ok": True}
 
     def setup_info() -> dict:

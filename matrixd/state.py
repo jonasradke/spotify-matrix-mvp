@@ -43,6 +43,9 @@ class AppState:
     pairing_code: Optional[str] = None  # set while no web password exists: shown on the panel
     updating: bool = False  # an update is being installed
     test_until: float = 0.0  # monotonic: show the test pattern until then
+    calibrate_until: float = 0.0  # monotonic: show the even calibration field until then
+    calibrate_level: int = 160  # grey level of the calibration field
+    calibrate_panel: int = -1  # the panel being adjusted (numbered on the field), -1 = none
     hello_from: float = 0.0  # monotonic: the startup screen began
     hello_until: float = 0.0  # monotonic: show the startup screen until then
     web_host: str = "matrix.local"  # address shown on the startup screen

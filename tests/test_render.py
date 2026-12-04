@@ -274,3 +274,41 @@ def test_progress_bar_moves_in_steps():
         NowPlayingScreen._draw_progress(img, 0.5 + i / 200 / 64, (255, 255, 255))
         shades.add(img.getpixel((32, 63)))
     assert len(shades) <= PROGRESS_STEPS + 1  # a few panel updates per pixel, not one per frame
+
+
+def test_panel_gains_setting(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    assert store.current.display.panel_gains == []
+    s = store.update({"display": {"panel_gains": [[100, 90, 300], "x", [100, 100, 100]]}})
+    assert s.display.panel_gains == [[100, 90, 100]]  # clamped; junk counts as neutral; neutral tail dropped
+    s = store.update({"display": {"panel_gains": ["x", [80, 80, 80]]}})
+    assert s.display.panel_gains == [[100, 100, 100], [80, 80, 80]]
+    assert store.update({"display": {"panel_gains": [[10, 50, 50]]}}).display.panel_gains == [[40, 50, 50]]
+
+
+def test_panel_gains_scale_only_their_panel():
+    from PIL import Image
+
+    from matrixd.display.driver import PanelGains
+
+    g = PanelGains(64, 64)
+    frame = Image.new("RGB", (128, 128), (200, 200, 200))
+    assert g.apply(frame) is frame  # no correction: untouched
+    g.set([[100, 100, 100], [50, 100, 75]])
+    out = g.apply(frame)
+    assert out.getpixel((10, 10)) == (200, 200, 200)  # panel 1 (top left)
+    assert out.getpixel((70, 10)) == (100, 200, 150)  # panel 2 (top right)
+    assert out.getpixel((70, 70)) == (200, 200, 200)  # panel 4 untouched
+    assert frame.getpixel((70, 10)) == (200, 200, 200)  # the preview's frame is not changed
+
+
+def test_calibrate_screen(tmp_path):
+    from matrixd.scheduler import choose_screen
+
+    store = SettingsStore(tmp_path / "s.json")
+    st = AppState(calibrate_until=10.0, calibrate_level=100, calibrate_panel=1)
+    assert choose_screen(store.current, st, NOW, 5.0) == "calibrate"
+    img = default_screens()["calibrate"].render(RenderContext(128, 128, NOW, 5.0, store.current, st))
+    assert img.getpixel((10, 10)) == (100, 100, 100)
+    assert img.getpixel((127, 127)) == (100, 100, 100)
+    assert (0, 0, 0) in {img.getpixel((x, y)) for x in range(64, 80) for y in range(0, 12)}  # "2" in panel 2

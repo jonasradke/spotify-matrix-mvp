@@ -27,6 +27,46 @@ def reverse_bands(frame: Image.Image, band: int) -> Image.Image:
     return out
 
 
+class PanelGains:
+    """Per-panel colour correction: each panel's pixels scaled by its own [r, g, b] percent.
+
+    Panels from different production batches differ in brightness and white point. The
+    correction is applied to the frame just before it goes out, so the live preview still
+    shows the picture as intended.
+    """
+
+    def __init__(self, panel_w: int, panel_h: int):
+        self.panel_w, self.panel_h = panel_w, panel_h
+        self._gains: tuple = ()
+        self._luts: list[tuple[int, list[int]]] = []  # (panel index, RGB lookup table)
+
+    def set(self, gains: list) -> None:
+        key = tuple(tuple(g) for g in gains)
+        if key == self._gains:
+            return
+        self._gains = key
+        self._luts = []
+        for i, g in enumerate(key):
+            if tuple(g) == (100, 100, 100):
+                continue
+            lut = [v * c // 100 for c in g for v in range(256)]
+            self._luts.append((i, lut))
+
+    def apply(self, frame: Image.Image) -> Image.Image:
+        if not self._luts:
+            return frame
+        pw, ph = self.panel_w, self.panel_h
+        per_row = max(1, frame.width // pw)
+        out = frame.copy()
+        for i, lut in self._luts:
+            x, y = (i % per_row) * pw, (i // per_row) * ph
+            if y >= frame.height:
+                continue
+            box = (x, y, x + pw, y + ph)
+            out.paste(frame.crop(box).point(lut), box)
+        return out
+
+
 class Driver(Protocol):
     width: int
     height: int
@@ -74,6 +114,9 @@ class EmulatorDriver:
 
     def clear(self) -> None:
         self.show(Image.new("RGB", (self.width, self.height)), 100)
+
+    def set_panel_gains(self, gains: list) -> None:
+        pass  # the preview shows the picture as intended
 
     def close(self) -> None:
         pass
@@ -133,9 +176,13 @@ class HardwareDriver:
         self.width = self._matrix.width
         self.height = self._matrix.height
         self._band = cfg.rows if cfg.parallel_reversed and cfg.parallel > 1 else 0
+        self._gains = PanelGains(cfg.cols, cfg.rows)
+
+    def set_panel_gains(self, gains: list) -> None:
+        self._gains.set(gains)
 
     def show(self, frame: Image.Image, brightness: int) -> None:
-        frame = frame.convert("RGB")
+        frame = self._gains.apply(frame.convert("RGB"))
         if self._band:
             frame = reverse_bands(frame, self._band)
         self._canvas.brightness = max(1, min(100, brightness))

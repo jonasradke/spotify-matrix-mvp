@@ -35,7 +35,7 @@ MODES = {"Automatisch": None, "Uhr": "clock", "Uhr + Datum": "clock_date", "Aus"
 IDLE_MODES = {"Uhr": "clock", "Uhr + Datum": "clock_date", "Aus": "off"}
 SCREEN_NAMES = {"now_playing": "Musik", "clock": "Uhr", "clock_date": "Uhr + Datum",
                 "off": "Aus",
-                "hello": "Startbildschirm", "test": "Testbild",
+                "hello": "Startbildschirm", "test": "Testbild", "calibrate": "Panels angleichen",
                 "updating": "Update", "setup": "Einrichtung"}
 SPOTIFY_NAMES = {"ok": "Verbunden", "unlinked": "Nicht verbunden", "relink": "Neu verbinden",
                  "error": "Fehler", "unconfigured": "Nicht eingerichtet"}

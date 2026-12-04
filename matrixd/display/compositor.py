@@ -107,7 +107,11 @@ class Compositor:
             try:
                 frame = self.render_frame(t)
                 brightness = self.brightness_at(t)
-                key = (frame.tobytes(), brightness)
+                gains = self.store.current.display.panel_gains
+                set_gains = getattr(self.driver, "set_panel_gains", None)
+                if set_gains is not None:
+                    set_gains(gains)
+                key = (frame.tobytes(), brightness, str(gains))
                 if key != self._last_pushed:  # unchanged frames stay on the panel as-is
                     await asyncio.to_thread(self.driver.show, frame, brightness)
                     self._last_pushed = key

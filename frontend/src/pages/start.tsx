@@ -19,6 +19,7 @@ const SCREENS: Record<string, string> = {
   updating: "Update läuft",
   hello: "Zeigt den Startbildschirm",
   test: "Zeigt das Testbild",
+  calibrate: "Zeigt die Graufläche zum Angleichen",
 }
 
 export function StartPage({ go }: { go: (tab: string) => void }) {
