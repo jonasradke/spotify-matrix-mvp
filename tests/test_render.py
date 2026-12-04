@@ -242,3 +242,35 @@ def test_dither_setting(tmp_path):
     store = SettingsStore(tmp_path / "s.json")
     assert store.current.matrix.pwm_dither_bits == 1  # measured: ~doubles the refresh rate
     assert store.update({"matrix": {"pwm_dither_bits": 7}}).matrix.pwm_dither_bits == 2  # clamped
+
+
+def test_frame_rate_follows_motion(tmp_path):
+    from matrixd.display.compositor import Compositor
+    from matrixd.display.driver import EmulatorDriver
+    from matrixd.screens.base import IDLE_FPS, MOTION_FPS
+
+    store = SettingsStore(tmp_path / "s.json")
+    st = AppState(force_mode="clock")
+    comp = Compositor(EmulatorDriver(64, 64), store, st, default_screens(), clock=lambda: NOW)
+    comp.brightness_at(0.0)
+    comp.render_frame(0.0)
+    comp.render_frame(1.0)
+    assert comp.wanted_fps == IDLE_FPS  # static clock: no need for 30 fps
+    st.force_mode = "clock_date"
+    comp.render_frame(1.1)
+    assert comp.wanted_fps == MOTION_FPS  # crossfading to the new screen
+    comp.render_frame(3.0)
+    assert comp.wanted_fps == IDLE_FPS
+
+
+def test_progress_bar_moves_in_steps():
+    from PIL import Image
+
+    from matrixd.screens.now_playing import PROGRESS_STEPS, NowPlayingScreen
+
+    shades = set()
+    for i in range(200):
+        img = Image.new("RGB", (64, 64))
+        NowPlayingScreen._draw_progress(img, 0.5 + i / 200 / 64, (255, 255, 255))
+        shades.add(img.getpixel((32, 63)))
+    assert len(shades) <= PROGRESS_STEPS + 1  # a few panel updates per pixel, not one per frame

@@ -19,7 +19,7 @@ from .. import fonts
 from ..config import SettingsStore
 from ..scheduler import choose_screen
 from ..screens import RenderContext, Screen
-from ..screens.base import approach, ease
+from ..screens.base import MOTION_FPS, approach, ease
 from ..state import AppState
 from .driver import Driver
 
@@ -54,6 +54,7 @@ class Compositor:
         self.frames_rendered = 0
         self._brightness: float | None = None
         self._bri_t = 0.0
+        self.wanted_fps = float(fps)
         for fam in fonts.FAMILIES:  # load the fonts now, not on the first clock frame
             fonts.family(fam)
 
@@ -84,6 +85,9 @@ class Compositor:
                 frame = Image.blend(self._fade_from, frame, ease(alpha))
         self._last_frame = frame
         self.frames_rendered += 1
+        busy = self._fade_from is not None or (
+            self._brightness is not None and abs(self._brightness - settings.display.brightness) > 0.5)
+        self.wanted_fps = min(self.fps, MOTION_FPS if busy else self.screens[key].fps(ctx))
         return frame
 
     def brightness_at(self, t: float) -> int:
@@ -97,7 +101,6 @@ class Compositor:
         return round(self._brightness)
 
     async def run(self) -> None:
-        period = 1 / self.fps
         next_tick = time.monotonic()
         while not self._stop.is_set():
             t = time.monotonic()
@@ -110,6 +113,7 @@ class Compositor:
                     self._last_pushed = key
             except Exception:
                 log.exception("render failed")
+            period = 1 / max(1.0, self.wanted_fps)  # as fast as the screen needs, no faster
             next_tick += period
             delay = next_tick - time.monotonic()
             if delay < -period:  # fell behind (e.g. suspended): resync instead of bursting

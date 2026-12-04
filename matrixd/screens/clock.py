@@ -1,7 +1,7 @@
 from PIL import Image, ImageDraw
 
 from .. import fonts
-from .base import Crossfade, RenderContext, Screen, dim, hex_rgb
+from .base import IDLE_FPS, MOTION_FPS, Crossfade, RenderContext, Screen, dim, hex_rgb
 
 WEEKDAYS_DE = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 SAMPLE = "88:88"  # widest time, so the size never changes during the day
@@ -21,6 +21,9 @@ class ClockScreen(Screen):
     def __init__(self) -> None:
         self._fade = Crossfade(TICK_FADE_S)
 
+    def fps(self, ctx: RenderContext) -> float:
+        return MOTION_FPS if self._fade.active else IDLE_FPS
+
     def render(self, ctx: RenderContext) -> Image.Image:
         return self._fade.apply((ctx.now.strftime("%H:%M"), ctx.settings.idle.color, ctx.width), self._draw(ctx), ctx.t)
 
@@ -39,6 +42,9 @@ class ClockDateScreen(Screen):
 
     def __init__(self) -> None:
         self._fade = Crossfade(TICK_FADE_S)
+
+    def fps(self, ctx: RenderContext) -> float:
+        return MOTION_FPS if self._fade.active else IDLE_FPS
 
     def render(self, ctx: RenderContext) -> Image.Image:
         return self._fade.apply((ctx.now.strftime("%H:%M %d"), ctx.settings.idle.color, ctx.width), self._draw(ctx), ctx.t)

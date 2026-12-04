@@ -3,7 +3,7 @@
 from PIL import Image, ImageDraw
 
 from .. import fonts
-from .base import RenderContext, Screen
+from .base import MOTION_FPS, RenderContext, Screen
 
 WHITE = (255, 255, 255)
 GREEN = (30, 215, 96)
@@ -57,6 +57,9 @@ class HelloScreen(Screen):
     (scrolling if it is wider than the panel), so anyone knows where to go."""
 
     ORDER = (0, 1, 2, 5, 8, 7, 6, 3, 4)  # around the edge, centre last
+
+    def fps(self, ctx: RenderContext) -> float:
+        return MOTION_FPS  # dots light up, the address may scroll; shown only briefly
 
     def render(self, ctx: RenderContext) -> Image.Image:
         img = self.blank(ctx)

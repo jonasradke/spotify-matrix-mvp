@@ -33,11 +33,19 @@ def dim(rgb: tuple[int, int, int], factor: float, floor: int = 0) -> tuple[int, 
     return tuple(max(floor, int(c * factor)) for c in rgb)  # type: ignore[return-value]
 
 
+IDLE_FPS = 10.0  # static content: checked this often, so changes still show within 0.1 s
+MOTION_FPS = 30.0  # fades, dimming, animations
+
+
 class Screen:
-    """A screen renders one full frame per call. Keep it cheap: it runs at 30 fps."""
+    """A screen renders one full frame per call. Keep it cheap: up to 30 calls a second."""
 
     def render(self, ctx: RenderContext) -> Image.Image:
         raise NotImplementedError
+
+    def fps(self, ctx: RenderContext) -> float:
+        """How often this screen needs a new frame right now (asked after each render)."""
+        return IDLE_FPS
 
     @staticmethod
     def blank(ctx: RenderContext) -> Image.Image:
@@ -60,6 +68,10 @@ class Crossfade:
         self._prev: Image.Image | None = None
         self._since = 0.0
         self._last_t: float | None = None
+
+    @property
+    def active(self) -> bool:
+        return self._prev is not None
 
     def apply(self, key: object, img: Image.Image, t: float) -> Image.Image:
         if self._last_t is not None and t - self._last_t > 0.5:

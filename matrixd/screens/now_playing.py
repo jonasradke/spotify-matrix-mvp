@@ -1,7 +1,7 @@
 from PIL import Image, ImageDraw, ImageEnhance
 
 from .. import fonts
-from .base import Crossfade, RenderContext, Screen, approach, hex_rgb
+from .base import IDLE_FPS, MOTION_FPS, Crossfade, RenderContext, Screen, approach, hex_rgb
 from ..scheduler import PAUSE_GRACE_S
 from .text import wrap
 
@@ -9,6 +9,7 @@ ART_FADE_S = 0.8  # crossfade between covers
 PAUSE_DIM = 0.45  # cover brightness while paused
 DIM_DOWN = (1 - PAUSE_DIM) / PAUSE_GRACE_S  # dims across the whole grace, then the clock fades in
 DIM_UP = 2.0  # back to full quickly on resume
+PROGRESS_STEPS = 8  # shades of the bar's last pixel: smooth, but only ~6 panel updates/s
 
 
 class NowPlayingScreen(Screen):
@@ -37,6 +38,12 @@ class NowPlayingScreen(Screen):
                 fonts.draw_centered(draw, ctx.width, y + i * f.line_height, line, color, font=f)
             return f"text:{pb.track_id}", img
         return "empty", img
+
+    def fps(self, ctx: RenderContext) -> float:
+        pb = ctx.state.playback
+        target = PAUSE_DIM if pb is not None and not pb.is_playing else 1.0
+        moving = self._fade.active or abs(self._dim - target) > 1e-3
+        return MOTION_FPS if moving else IDLE_FPS
 
     def render(self, ctx: RenderContext) -> Image.Image:
         key, base = self._base(ctx)
@@ -67,6 +74,6 @@ class NowPlayingScreen(Screen):
             for x in range(full):
                 px[x, y] = color
             if full < w:  # partially lit last pixel -> sub-pixel smooth movement
-                part = exact - full
+                part = round((exact - full) * PROGRESS_STEPS) / PROGRESS_STEPS
                 bg = px[full, y]
                 px[full, y] = tuple(int(b + (c - b) * part) for b, c in zip(bg, color))
