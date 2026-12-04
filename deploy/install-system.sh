@@ -23,6 +23,7 @@ fi
 echo "==> certificate and sudo rule"
 bash "$DEPLOY/setup-web.sh"
 install -m 755 "$DEPLOY/spotify-keys.sh" /usr/local/sbin/matrix-spotify-keys
+install -m 755 "$DEPLOY/ha-login.sh" /usr/local/sbin/matrix-ha
 
 echo "==> systemd units"
 CHANGED=0
