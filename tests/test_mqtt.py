@@ -1,8 +1,8 @@
 import json
 
 from matrixd.config import SettingsStore
-from matrixd.mqtt import MESSAGE_SECONDS, MqttConfig, discovery, handle_command, snapshot
-from matrixd.state import AppState, Message, Playback
+from matrixd.mqtt import MqttConfig, discovery, handle_command, retired_topics, snapshot
+from matrixd.state import AppState, Playback
 
 
 def setup(tmp_path):
@@ -16,7 +16,7 @@ def test_discovery_payloads():
     assert light["schema"] == "json" and light["command_topic"] == "matrixd/matrix/light/set"
     assert light["availability_topic"] == "matrixd/matrix/status"
     ids = [c["unique_id"] for c in d.values()]
-    assert len(ids) == len(set(ids)) == 12
+    assert len(ids) == len(set(ids)) == 11
     assert all(c["device"]["identifiers"] == ["matrixd_matrix"] for c in d.values())
     assert d["homeassistant/select/matrix/mode/config"]["options"] == ["Automatisch", "Uhr", "Uhr + Datum", "Aus"]
     json.dumps(d)  # serialisable
@@ -36,28 +36,23 @@ def test_light_commands(tmp_path):
     assert not handle_command("light/set", '{"state": "ON", "brightness": "viel"}', store, state)
 
 
-def test_select_switch_and_text(tmp_path):
+def test_select_and_switch(tmp_path):
     store, state = setup(tmp_path)
     assert handle_command("mode/set", "Uhr + Datum", store, state) and state.force_mode == "clock_date"
     assert snapshot(store, state, None, 0)["mode/state"] == "Uhr + Datum"
     assert not handle_command("mode/set", "Disco", store, state)
     assert handle_command("idle/set", "Aus", store, state) and store.current.idle.mode == "off"
     assert handle_command("progress/set", "OFF", store, state) and not store.current.display.show_progress
-    assert handle_command("text/set", "Hallo", store, state, now=lambda: 100.0)
-    assert state.message.text == "Hallo" and state.message.until == 100.0 + MESSAGE_SECONDS
-    assert snapshot(store, state, "message", 101.0)["message/state"] == "Hallo"
-    assert snapshot(store, state, "message", 100.0 + MESSAGE_SECONDS + 1)["message/state"] == ""
-    assert handle_command("text/set", "", store, state) and state.message is None
 
 
-def test_json_message(tmp_path):
+def test_messages_are_gone(tmp_path):
     store, state = setup(tmp_path)
-    assert handle_command("message/set", '{"text": "Essen!", "color": "#ff8800", "seconds": 20}', store, state, now=lambda: 0.0)
-    assert state.message == Message("Essen!", "#FF8800", 20.0)
-    assert handle_command("message/set", '{"text": "x", "color": "rot"}', store, state)
-    assert state.message.color == "#FFFFFF"
-    assert not handle_command("message/set", "kein json", store, state)
+    assert not handle_command("text/set", "Hallo", store, state)
+    assert not handle_command("message/set", '{"text": "Essen!"}', store, state)
     assert not handle_command("unknown/set", "1", store, state)
+    cfg = MqttConfig(host="h", node_id="matrix")
+    assert "homeassistant/text/matrix/message/config" in retired_topics(cfg)
+    assert not any("/text/" in topic for topic in discovery(cfg))
 
 
 def test_snapshot_playback(tmp_path):

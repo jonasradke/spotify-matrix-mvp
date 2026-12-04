@@ -4,7 +4,7 @@ import pytest
 
 from matrixd.config import Settings
 from matrixd.scheduler import choose_screen, in_quiet_hours
-from matrixd.state import AppState, Message, Playback
+from matrixd.state import AppState, Playback
 
 
 def at(hhmm: str) -> datetime:
@@ -30,9 +30,6 @@ def test_priority_order():
     assert choose_screen(s, st, at("12:00"), 0) == "clock"
     st.playback = Playback(is_playing=True)
     assert choose_screen(s, st, at("12:00"), 0) == "now_playing"
-    st.message = Message("hi", until=10)
-    assert choose_screen(s, st, at("12:00"), 5) == "message"
-    assert choose_screen(s, st, at("12:00"), 11) == "now_playing"  # message expired
 
 
 def test_quiet_hours_blank_idle_but_not_music():

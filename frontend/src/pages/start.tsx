@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 import { MusicIcon, PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon, SunIcon } from "lucide-react"
-import { toast } from "sonner"
 
-import { ColorSwatch, Dot, DisplayErrorAlert } from "@/components/common"
+import { Dot, DisplayErrorAlert } from "@/components/common"
 import { Preview, useLive } from "@/components/preview"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { api, fmtTime, patchSettings, type NowPlaying } from "@/lib/api"
@@ -17,11 +14,11 @@ const SCREENS: Record<string, string> = {
   now_playing: "Zeigt Musik",
   clock: "Zeigt die Uhr",
   clock_date: "Zeigt Uhr und Datum",
-  message: "Zeigt eine Nachricht",
   off: "Aus",
   setup: "Zeigt den Einrichtungs-Code",
   updating: "Update läuft",
-  hello: "Zeigt die Begrüßung",
+  hello: "Zeigt den Startbildschirm",
+  test: "Zeigt das Testbild",
 }
 
 export function StartPage({ go }: { go: (tab: string) => void }) {
@@ -46,7 +43,6 @@ export function StartPage({ go }: { go: (tab: string) => void }) {
         <div className="grid gap-6">
           <NowPlayingCard go={go} />
           <ModeCard />
-          <MessageCard />
         </div>
       </div>
     </div>
@@ -222,75 +218,3 @@ function ModeCard() {
   )
 }
 
-function MessageCard() {
-  const { state, refresh } = useStore()
-  const [text, setText] = useState("")
-  const [color, setColor] = useState("#ffffff")
-  const [secs, setSecs] = useState("10")
-  const send = async () => {
-    const t = text.trim()
-    if (!t) return
-    try {
-      await api("POST", "/api/message", { text: t, color, seconds: +secs })
-    } catch {
-      return
-    }
-    toast.success("Nachricht wird angezeigt")
-    setText("")
-    refresh()
-  }
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Nachricht senden</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            send()
-          }}
-        >
-          <div className="flex gap-2">
-            <Input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              maxLength={280}
-              placeholder="z. B. Essen ist fertig!"
-              aria-label="Nachricht"
-            />
-            <ColorSwatch value={color} onChange={setColor} label="Farbe der Nachricht" />
-          </div>
-          <div className="flex items-center gap-2">
-            <Select value={secs} onValueChange={setSecs}>
-              <SelectTrigger aria-label="Dauer" className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="10">10 Sekunden</SelectItem>
-                <SelectItem value="30">30 Sekunden</SelectItem>
-                <SelectItem value="60">1 Minute</SelectItem>
-                <SelectItem value="300">5 Minuten</SelectItem>
-                <SelectItem value="1800">30 Minuten</SelectItem>
-              </SelectContent>
-            </Select>
-            <span className="flex-1" />
-            {state?.message && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => api("DELETE", "/api/message").then(refresh).catch(() => {})}
-              >
-                Entfernen
-              </Button>
-            )}
-            <Button type="submit" disabled={!text.trim()}>
-              Anzeigen
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
-  )
-}

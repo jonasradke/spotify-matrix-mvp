@@ -11,13 +11,6 @@ from typing import Any, Optional
 
 
 @dataclass
-class Message:
-    text: str
-    color: str = "#FFFFFF"
-    until: float = 0.0  # monotonic deadline
-
-
-@dataclass
 class Playback:
     """What Spotify is playing. Progress is interpolated between polls."""
 
@@ -45,7 +38,6 @@ class Playback:
 @dataclass
 class AppState:
     playback: Optional[Playback] = None
-    message: Optional[Message] = None
     force_mode: Optional[str] = None  # e.g. HA select; None = automatic
     spotify_status: str = "unlinked"  # unconfigured | unlinked | ok | error | relink
     pairing_code: Optional[str] = None  # set while no web password exists: shown on the panel

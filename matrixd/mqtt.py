@@ -1,15 +1,12 @@
 """Home Assistant integration over MQTT (discovery, state, commands).
 
 Entities (device "Matrix"):
-  light       on/off + brightness (off = mode "Aus"; messages still show)
+  light       on/off + brightness (off = mode "Aus")
   select      Modus: Automatisch / Uhr / Uhr + Datum / Aus
   select      Ohne Musik: what shows when nothing plays
   switch      Fortschrittsbalken
-  text        Nachricht (shown for MESSAGE_SECONDS)
   sensors     Bildschirm, Titel, Künstler, Album, Spotify; binary sensor Musik läuft
   image       Cover (album art URL)
-Automations can also publish JSON to <base>/message/set:
-  {"text": "Essen!", "color": "#FF8800", "seconds": 20}
 
 The protocol logic (discovery payloads, state snapshot, command handling) is pure
 and tested; ``MqttBridge`` only moves messages and reconnects.
@@ -27,18 +24,17 @@ from dataclasses import dataclass
 from typing import Callable
 
 from . import __version__
-from .config import HEX_COLOR, SettingsStore
-from .state import AppState, Message
+from .config import SettingsStore
+from .state import AppState
 
 log = logging.getLogger(__name__)
 
-MESSAGE_SECONDS = 15.0
 PUBLISH_INTERVAL = 1.0
 
 MODES = {"Automatisch": None, "Uhr": "clock", "Uhr + Datum": "clock_date", "Aus": "off"}
 IDLE_MODES = {"Uhr": "clock", "Uhr + Datum": "clock_date", "Aus": "off"}
 SCREEN_NAMES = {"now_playing": "Musik", "clock": "Uhr", "clock_date": "Uhr + Datum",
-                "message": "Nachricht", "off": "Aus",
+                "off": "Aus",
                 "hello": "Startbildschirm", "test": "Testbild",
                 "updating": "Update", "setup": "Einrichtung"}
 SPOTIFY_NAMES = {"ok": "Verbunden", "unlinked": "Nicht verbunden", "relink": "Neu verbinden",
@@ -100,8 +96,6 @@ def discovery(cfg: MqttConfig) -> dict[str, dict]:
             state_topic=f"{b}/idle/state", icon="mdi:clock-outline", entity_category="config"),
         ent("switch", "progress", name="Fortschrittsbalken", command_topic=f"{b}/progress/set",
             state_topic=f"{b}/progress/state", icon="mdi:progress-helper", entity_category="config"),
-        ent("text", "message", name="Nachricht", command_topic=f"{b}/text/set",
-            state_topic=f"{b}/message/state", max=255, icon="mdi:message-text"),
         ent("sensor", "screen", name="Bildschirm", state_topic=f"{b}/screen/state", icon="mdi:monitor"),
         ent("sensor", "track", name="Titel", state_topic=f"{b}/track/state", icon="mdi:music"),
         ent("sensor", "artist", name="Künstler", state_topic=f"{b}/artist/state", icon="mdi:account-music"),
@@ -115,18 +109,21 @@ def discovery(cfg: MqttConfig) -> dict[str, dict]:
     return dict(entities)
 
 
+def retired_topics(cfg: MqttConfig) -> list[str]:
+    """Retained topics of removed entities, cleared on connect (the message entity)."""
+    return [f"{cfg.discovery_prefix}/text/{cfg.node_id}/message/config", f"{cfg.base}/message/state"]
+
+
 def snapshot(store: SettingsStore, state: AppState, screen: str | None, t: float) -> dict[str, str]:
     """Current state per topic suffix (all retained)."""
     s = store.current
     pb = state.playback
-    msg = state.message.text if state.message and state.message.until > t else ""
     return {
         "light/state": json.dumps({"state": "OFF" if state.force_mode == "off" else "ON",
                                    "brightness": s.display.brightness}),
         "mode/state": _name_of(MODES, state.force_mode if state.force_mode in MODES.values() else None),
         "idle/state": _name_of(IDLE_MODES, s.idle.mode),
         "progress/state": "ON" if s.display.show_progress else "OFF",
-        "message/state": msg,
         "screen/state": SCREEN_NAMES.get(screen or "", screen or "unbekannt"),
         "track/state": (pb.track if pb else "") or "",
         "artist/state": (pb.artist if pb else "") or "",
@@ -166,24 +163,6 @@ def handle_command(suffix: str, payload: str, store: SettingsStore, state: AppSt
         return True
     if suffix == "progress/set" and payload in ("ON", "OFF"):
         store.update({"display": {"show_progress": payload == "ON"}})
-        return True
-    if suffix == "text/set":
-        if payload:
-            state.message = Message(payload[:280], "#FFFFFF", now() + MESSAGE_SECONDS)
-        else:
-            state.message = None
-        return True
-    if suffix == "message/set":
-        try:
-            data = json.loads(payload)
-            text = str(data.get("text", "")).strip()[:280]
-            color = str(data.get("color", "#FFFFFF"))
-            seconds = max(1.0, min(3600.0, float(data.get("seconds", MESSAGE_SECONDS))))
-        except (ValueError, TypeError, AttributeError):
-            return False
-        if not HEX_COLOR.match(color):
-            color = "#FFFFFF"
-        state.message = Message(text, color.upper(), now() + seconds) if text else None
         return True
     return False
 
@@ -265,6 +244,8 @@ class MqttBridge:
     async def _announce(self, client) -> None:
         for topic, conf in discovery(self.cfg).items():
             await client.publish(topic, json.dumps(conf), qos=1, retain=True)
+        for topic in retired_topics(self.cfg):  # entities that no longer exist: HA removes them
+            await client.publish(topic, "", qos=1, retain=True)
         await client.publish(f"{self.cfg.base}/status", "online", qos=1, retain=True)
         self._last = {}
         self._wake.set()

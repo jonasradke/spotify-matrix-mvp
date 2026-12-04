@@ -34,14 +34,7 @@ from ..auth import COOKIE, SESSION_DAYS, Auth, LoginLimiter, Pairing
 from ..config import SettingsStore
 from ..display.driver import EmulatorDriver
 from ..sources.spotify import SpotifyAuthError
-from ..state import AppState, Message
-
-
-
-class MessageIn(BaseModel):
-    text: str = Field(min_length=1, max_length=280)
-    color: str = Field(default="#FFFFFF", pattern=r"^#[0-9a-fA-F]{6}$")
-    seconds: float = Field(default=10, gt=0, le=3600)
+from ..state import AppState
 
 
 class PlaybackIn(BaseModel):
@@ -264,7 +257,6 @@ def create_app(
             "screen": compositor.current_key if compositor else None,
             "force_mode": state.force_mode,
             "spotify": state.spotify_status,
-            "message": state.message.text if state.message and state.message.until > time.monotonic() else None,
             "settings": store.current.to_dict(),
             "size": [preview.width, preview.height],
             "pi_model": state.pi_model,
@@ -277,16 +269,6 @@ def create_app(
     @app.patch("/api/settings", dependencies=user)
     def patch_settings(patch: dict) -> dict:
         return store.update(patch).to_dict()
-
-    @app.post("/api/message", dependencies=user)
-    def post_message(m: MessageIn) -> dict:
-        state.message = Message(m.text, m.color.upper(), time.monotonic() + m.seconds)
-        return {"ok": True}
-
-    @app.delete("/api/message", dependencies=user)
-    def clear_message() -> dict:
-        state.message = None
-        return {"ok": True}
 
     @app.post("/api/mode", dependencies=user)
     def set_mode(m: ModeIn) -> dict:

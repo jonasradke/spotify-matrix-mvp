@@ -32,7 +32,6 @@ export type AppState = {
   screen: string | null
   force_mode: string | null
   spotify: SpotifyStatus
-  message: string | null
   settings: Settings
   size: [number, number]
   pi_model: string | null

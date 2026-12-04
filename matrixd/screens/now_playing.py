@@ -2,7 +2,7 @@ from PIL import Image, ImageDraw, ImageEnhance
 
 from .. import fonts
 from .base import RenderContext, Screen, hex_rgb
-from .message import LINE_H, wrap
+from .text import LINE_H, wrap
 
 ART_FADE_S = 0.5
 

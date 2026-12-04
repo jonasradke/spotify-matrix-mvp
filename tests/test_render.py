@@ -8,8 +8,8 @@ from matrixd.config import SettingsStore
 from matrixd.display.compositor import FADE_SECONDS, Compositor
 from matrixd.display.driver import EmulatorDriver
 from matrixd.screens import RenderContext, default_screens
-from matrixd.screens.message import wrap
-from matrixd.state import AppState, Message
+from matrixd.screens.text import wrap
+from matrixd.state import AppState
 from matrixd.web.server import create_app
 
 NOW = datetime(2026, 12, 3, 22, 45)  # a Thursday
@@ -64,15 +64,6 @@ def test_wrap_respects_width():
     assert all(fonts.text_width(line) <= 62 for line in wrap("SUPERCALIFRAGILISTIC", 62))
 
 
-def test_long_message_scrolls(tmp_path):
-    store = SettingsStore(tmp_path / "s.json")
-    state = AppState(message=Message(" ".join(["Nachricht"] * 12), until=1e9))
-    screen = default_screens()["message"]
-    a = screen.render(ctx(store, state, t=0))
-    b = screen.render(ctx(store, state, t=5))
-    assert a.tobytes() != b.tobytes()
-
-
 def test_compositor_crossfades(tmp_path):
     store = SettingsStore(tmp_path / "s.json")
     state = AppState()
@@ -107,8 +98,7 @@ def test_api_and_preview_stream(tmp_path):
         preview.bind_loop(asyncio.new_event_loop())
         assert client.get("/health").json()["ok"] is True
         assert client.patch("/api/settings", json={"display": {"brightness": 33}}).json()["display"]["brightness"] == 33
-        assert client.post("/api/message", json={"text": "Hallo", "seconds": 5}).status_code == 200
-        assert client.post("/api/message", json={"text": "x", "color": "red"}).status_code == 422
+        assert client.post("/api/message", json={"text": "Hallo"}).status_code in (404, 405)
         assert client.post("/api/mode", json={"mode": "clock_date"}).status_code == 200
         assert state.force_mode == "clock_date"
         assert '<div id="root">' in client.get("/").text
@@ -132,9 +122,9 @@ def test_reverse_bands_swaps_output_halves():
 
 def test_screens_scale_to_128(tmp_path):
     store = SettingsStore(tmp_path / "s.json")
-    c = RenderContext(128, 128, NOW, 0.0, store.current, AppState(message=Message("Hallo Welt", until=1e9)))
+    c = RenderContext(128, 128, NOW, 0.0, store.current, AppState())
     assert c.scale == 2
-    for key in ("clock", "clock_date", "message"):
+    for key in ("clock", "clock_date"):
         img = default_screens()[key].render(c)
         l, t, r, b = img.getbbox()
         assert l >= 0 and r <= 128 and t >= 0 and b <= 128
