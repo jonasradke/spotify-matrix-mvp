@@ -414,15 +414,29 @@ def create_app(
             return
         await ws.accept()
         await ws.send_json({"width": preview.width, "height": preview.height})
-        seq = -1
-        try:
+
+        async def send_frames() -> None:
+            seq = -1
             while True:
                 new_seq, data = await preview.wait_for_frame(seq)
                 if new_seq != seq:
                     seq = new_seq
                     await ws.send_bytes(data)
-        except (WebSocketDisconnect, RuntimeError):
-            pass
+
+        async def until_closed() -> None:
+            # Without this, a closed connection is only noticed at the next frame; when
+            # no frame comes (the panel is idle, or we are shutting down) the handler
+            # would wait forever and keep the server from stopping.
+            while (await ws.receive())["type"] != "websocket.disconnect":
+                pass
+
+        tasks = [asyncio.create_task(send_frames()), asyncio.create_task(until_closed())]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     return app
 

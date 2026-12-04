@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import signal
 import socket
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -134,8 +136,20 @@ async def run(opts: Options) -> None:
     stopping = asyncio.Event()
 
     def shutdown() -> None:
+        if stopping.is_set():
+            return
         log.info("shutting down")
         stopping.set()
+        # Last resort: if anything keeps us from exiting, end anyway so systemd starts
+        # us again. A process that stopped serving but never exits takes the web UI down.
+        def force_exit() -> None:
+            log.error("shutdown hung; exiting")
+            logging.shutdown()
+            os._exit(1)
+
+        watchdog = threading.Timer(15, force_exit)
+        watchdog.daemon = True
+        watchdog.start()
         compositor.stop()
         spotify_source.stop()
         mqtt.stop()
@@ -157,7 +171,8 @@ async def run(opts: Options) -> None:
                      pairing=pairing, credentials=credentials, mqtt=mqtt, updater=updater, web_host=host)
 
     def server(asgi, sock, **ssl) -> None:
-        srv = uvicorn.Server(uvicorn.Config(asgi, log_level="warning", proxy_headers=False, **ssl))
+        srv = uvicorn.Server(uvicorn.Config(asgi, log_level="warning", proxy_headers=False,
+                                            timeout_graceful_shutdown=3, **ssl))
         srv.install_signal_handlers = lambda: None  # we handle signals ourselves
         servers.append((srv, sock))
 

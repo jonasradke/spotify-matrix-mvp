@@ -26,6 +26,14 @@
   .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; letter-spacing:-.01em; }
   .brand img { width:28px; height:28px; }
   nav.tabs { display:flex; gap:4px; margin-left:auto; }
+  .status { height:30px; padding:0 12px 0 10px; border-radius:99px; border:0; background:var(--card2); color:var(--muted); font:600 13px system-ui, sans-serif; gap:8px; cursor:default; }
+  .status:hover { background:var(--card2); border:0; }
+  .status[data-goto] { cursor:pointer; } .status[data-goto]:hover { background:#2a2a2a; }
+  .status .dot { background:#737373; }
+  .status.ok .dot { background:var(--accent); }
+  .status.warn { color:var(--warn); } .status.warn .dot { background:var(--warn); animation:pulse 1.2s ease-in-out infinite; }
+  .status.err { color:var(--danger); background:#2c1515; } .status.err .dot { background:var(--danger); }
+  @keyframes pulse { 50% { opacity:.3; } }
   nav.tabs button { background:none; border:0; color:var(--muted); font:600 14px system-ui, sans-serif; padding:8px 12px; border-radius:var(--r-control); cursor:pointer; position:relative; }
   nav.tabs button:hover { color:var(--text); }
   nav.tabs button[aria-selected=true] { color:var(--text); background:var(--card2); }
@@ -45,6 +53,7 @@
                border-top:1px solid var(--line); padding:6px 6px calc(6px + env(safe-area-inset-bottom)); z-index:10; }
     nav.tabs button { flex:1; padding:11px 4px; font-size:13px; }
     .view > h1 { font-size:22px; }
+    .status { margin-left:auto; }
   }
 
   /* cards & controls */
@@ -163,6 +172,7 @@
 <header>
   <div class="bar">
     <div class="brand"><img src="/icon.svg" alt="">Matrix</div>
+    <button class="status" id="status" type="button" aria-live="polite"><span class="dot"></span><span id="statusText">Verbinde…</span></button>
     <nav class="tabs" role="tablist" aria-label="Bereiche">
       <button role="tab" data-tab="start" aria-selected="true">Start</button>
       <button role="tab" data-tab="display">Anzeige</button>
@@ -505,8 +515,32 @@ const PRESETS = {
 };
 let S = null, matrixLoaded = false, lastQuiet = { start: '22:00', end: '07:00' };
 
+/* ---------- status ---------- */
+let online = true, restarting = null;
+function renderStatus() {
+  const el = $('status');
+  let text = 'Läuft', kind = 'ok', go = null, tip = '';
+  if (restarting) { text = restarting; kind = 'warn'; }
+  else if (!online) { text = 'Keine Verbindung'; kind = ''; }
+  else if (!S) { text = 'Verbinde…'; kind = ''; }
+  else if (S.updating) { text = 'Update läuft'; kind = 'warn'; }
+  else if (S.display_error) { text = 'Matrix aus – Fehler'; kind = 'err'; go = 'setup'; tip = S.display_error; }
+  else if (S.screen === 'off') { text = 'Dunkel'; kind = ''; tip = 'Die Matrix läuft, zeigt gerade aber nichts an (Modus „Aus“ oder Nachtruhe).'; }
+  else tip = `Die Matrix läuft · ${S.size[0]} × ${S.size[1]} LEDs`;
+  el.className = 'status' + (kind ? ' ' + kind : '');
+  $('statusText').textContent = text; el.title = tip;
+  if (go) el.dataset.goto = go; else delete el.dataset.goto;
+  if (S && $('panelPill')) pill($('panelPill'), S.display_error ? 'Aus – Fehler' : `Läuft · ${S.size[0]} × ${S.size[1]}`, S.display_error ? 'err' : 'ok');
+}
+
 async function refresh() {
-  try { S = await api('GET', '/api/state'); } catch { return; }
+  try { S = await api('GET', '/api/state'); online = true; } catch (e) { if (e instanceof TypeError) { online = false; renderStatus(); } return; }
+  renderStatus();
+  if (sessionStorage.getItem('panelApplied')) {
+    sessionStorage.removeItem('panelApplied');
+    if (S.display_error) toast('Die Matrix startet mit diesen Einstellungen nicht – siehe Einrichtung → Panel', true);
+    else toast(`Panel läuft mit den neuen Einstellungen (${S.size[0]} × ${S.size[1]})`);
+  }
   const d = S.settings.display, i = S.settings.idle;
   $('screenName').textContent = S.display_error ? 'Nur Vorschau – die Matrix selbst ist aus' : SCREENS[S.screen] || S.screen || '–';
   $('dispErr').hidden = $('dispErr2').hidden = !S.display_error;
@@ -642,7 +676,6 @@ function presetOf(m) {
 function loadMatrix(m) {
   for (const k of MATRIX) { const el = $('m_' + k); if (el.type === 'checkbox') el.checked = m[k]; else el.value = m[k]; }
   $('preset').value = presetOf(m); $('advanced').open = $('preset').value === 'custom';
-  pill($('panelPill'), `${m.cols * m.chain_length} × ${m.rows * m.parallel}`);
   $('panelDirty').textContent = ''; $('panelSave').classList.remove('primary');
 }
 function markPanelDirty() { $('panelDirty').textContent = 'Die Matrix startet dafür kurz neu.'; $('panelSave').classList.add('primary'); }
@@ -662,11 +695,13 @@ all('#advanced input, #advanced select').forEach(el => el.addEventListener('chan
 }));
 $('panelSave').onclick = async () => {
   try { await api('PATCH', '/api/settings', { matrix: readMatrix() }); await api('POST', '/api/system', { action: 'restart' }); } catch { return; }
+  sessionStorage.setItem('panelApplied', '1');
   waitForRestart('Panel wird neu eingestellt…');
 };
 
 all('[data-disp-retry]').forEach(b => b.onclick = async () => {
   try { await api('POST', '/api/display/retry'); } catch { return; }
+  sessionStorage.setItem('panelApplied', '1');
   waitForRestart('Matrix wird neu gestartet…');
 });
 
@@ -725,7 +760,7 @@ $('pwSave').onclick = async () => {
   ['pwOld', 'pwNew', 'pwNew2'].forEach(id => $(id).value = ''); toast('Passwort geändert');
 };
 async function waitForRestart(text, maxSeconds = 60) {
-  toast(text);
+  toast(text); restarting = 'Startet neu…'; renderStatus();
   const startCommit = S && S.commit;
   await new Promise(r => setTimeout(r, 3000));
   for (let i = 0; i < maxSeconds; i++) {
@@ -736,6 +771,7 @@ async function waitForRestart(text, maxSeconds = 60) {
     } catch {}
     await new Promise(r => setTimeout(r, 1000));
   }
+  restarting = null; online = false; renderStatus();
   toast('Die Matrix antwortet noch nicht – bitte später neu laden', true);
 }
 const SYS = {
