@@ -2,11 +2,13 @@ from PIL import Image, ImageDraw, ImageEnhance
 
 from .. import fonts
 from .base import Crossfade, RenderContext, Screen, approach, hex_rgb
+from ..scheduler import PAUSE_GRACE_S
 from .text import wrap
 
 ART_FADE_S = 0.8  # crossfade between covers
 PAUSE_DIM = 0.45  # cover brightness while paused
-DIM_RATE = 1.5  # brightness change per second when pausing / resuming
+DIM_DOWN = (1 - PAUSE_DIM) / PAUSE_GRACE_S  # dims across the whole grace, then the clock fades in
+DIM_UP = 2.0  # back to full quickly on resume
 
 
 class NowPlayingScreen(Screen):
@@ -44,7 +46,8 @@ class NowPlayingScreen(Screen):
         dt = 0.0 if self._last_t is None else ctx.t - self._last_t
         self._last_t = ctx.t
         target = PAUSE_DIM if pb is not None and not pb.is_playing else 1.0
-        self._dim = approach(self._dim, target, DIM_RATE, dt) if dt < 1 else target  # jump after a long gap
+        rate = DIM_DOWN if target < self._dim else DIM_UP
+        self._dim = approach(self._dim, target, rate, dt) if dt < 1 else target  # jump after a long gap
         if self._dim < 0.999:
             frame = ImageEnhance.Brightness(frame).enhance(self._dim)
 

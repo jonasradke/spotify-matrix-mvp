@@ -2,8 +2,9 @@
 
 Polling strategy (instead of the MVP's fixed 1 s):
   playing  -> every POLL_PLAYING s, or just after the current track should end
-  paused   -> every POLL_PAUSED s
-  nothing  -> every POLL_IDLE s
+  paused / nothing, music within the last ACTIVE_WINDOW s -> every POLL_PAUSED s
+  nothing for longer -> every POLL_IDLE s
+So a pause, a resume or a new song shows within about two seconds.
   errors   -> exponential backoff up to POLL_MAX_BACKOFF s; 429 honours Retry-After
 Progress between polls is interpolated locally (Playback.progress_at), so the
 progress bar moves smoothly without extra requests.
@@ -37,9 +38,10 @@ API = "https://api.spotify.com/v1"
 # user-read-private: the account's plan (Premium is needed for the playback buttons)
 SCOPES = "user-read-currently-playing user-read-playback-state user-modify-playback-state user-read-private"
 
-POLL_PLAYING = 4.0
-POLL_PAUSED = 10.0
-POLL_IDLE = 15.0
+POLL_PLAYING = 2.0
+POLL_PAUSED = 2.0
+POLL_IDLE = 5.0
+ACTIVE_WINDOW = 15 * 60.0
 POLL_MAX_BACKOFF = 120.0
 TRACK_END_MARGIN = 0.6
 
@@ -277,11 +279,10 @@ def parse_playback(data: dict | None, fetched_at: float, min_size: int = 64) -> 
     )
 
 
-def next_poll_delay(pb: Playback | None, t: float) -> float:
-    if pb is None:
-        return POLL_IDLE
-    if not pb.is_playing:
-        return POLL_PAUSED
+def next_poll_delay(pb: Playback | None, t: float, last_active: float | None = None) -> float:
+    if pb is None or not pb.is_playing:
+        recent = last_active is not None and t - last_active < ACTIVE_WINDOW
+        return POLL_PAUSED if recent else POLL_IDLE
     if pb.duration_ms:
         remaining = (pb.duration_ms - pb.progress_at(t)) / 1000
         return max(1.0, min(POLL_PLAYING, remaining + TRACK_END_MARGIN))
@@ -298,6 +299,7 @@ class SpotifySource:
         self.clock = clock
         self._wake = asyncio.Event()
         self._stop = asyncio.Event()
+        self._last_active: float | None = None  # monotonic: music last seen playing
         self._errors = 0
         self._tasks: set[asyncio.Task] = set()
 
@@ -359,7 +361,9 @@ class SpotifySource:
             old.progress_ms, old.fetched_at, old.is_playing = old.progress_at(t), t, False
             new = old
         self.state.playback = new
-        return next_poll_delay(new, t)
+        if new is not None and new.is_playing:
+            self._last_active = t
+        return next_poll_delay(new, t, self._last_active)
 
     async def _load_art(self, pb: Playback) -> None:
         art, accent = await self.art.fetch(pb.art_url)

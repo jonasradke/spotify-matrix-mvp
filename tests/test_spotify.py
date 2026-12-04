@@ -104,7 +104,12 @@ def test_progress_is_interpolated_and_clamped():
 
 def test_poll_delay_adapts():
     assert next_poll_delay(None, 0) == POLL_IDLE
-    assert next_poll_delay(Playback(is_playing=False), 0) == POLL_PAUSED
+    assert next_poll_delay(Playback(is_playing=False), 0) == POLL_IDLE  # never played: relaxed
+    # music a minute ago: keep checking fast, so a resume shows within ~2 s
+    assert next_poll_delay(Playback(is_playing=False), 100, last_active=40) == POLL_PAUSED < POLL_IDLE
+    assert next_poll_delay(None, 100, last_active=40) == POLL_PAUSED
+    assert next_poll_delay(None, 10_000, last_active=40) == POLL_IDLE  # long quiet: back to relaxed
+    assert POLL_PLAYING <= 2 and POLL_PAUSED <= 2
     assert next_poll_delay(Playback(is_playing=True, duration_ms=300_000, progress_ms=0), 0) == POLL_PLAYING
     # track ends in 1.5 s -> poll just after that, not 4 s later
     d = next_poll_delay(Playback(is_playing=True, duration_ms=10_000, progress_ms=8_500, fetched_at=0), 0)

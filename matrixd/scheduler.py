@@ -12,7 +12,7 @@ from .config import Settings
 from .state import AppState
 
 SCREEN_KEYS = ("updating", "setup", "test", "hello", "now_playing", "clock", "clock_date", "off")
-PAUSE_GRACE_S = 5.0
+PAUSE_GRACE_S = 2.0  # stay on the cover this long after pausing (no clock flash when skipping)
 
 
 def _minutes(hhmm: str) -> int:

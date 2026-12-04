@@ -54,6 +54,8 @@ class Compositor:
         self.frames_rendered = 0
         self._brightness: float | None = None
         self._bri_t = 0.0
+        for fam in fonts.FAMILIES:  # load the fonts now, not on the first clock frame
+            fonts.family(fam)
 
     def stop(self) -> None:
         self._stop.set()
