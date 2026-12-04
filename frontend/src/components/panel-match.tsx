@@ -29,18 +29,18 @@ export function PanelMatchCard() {
   const across = m?.chain_length ?? 1
   const down = m?.parallel ?? 1
   const count = across * down
-  const [gains, setGains] = useState<Gain[] | null>(null)
-  const [sel, setSel] = useState(0)
+  const [stored, setGains] = useState<Gain[] | null>(null)
+  const [chosen, setSel] = useState(0)
+  const sel = Math.min(chosen, count - 1)
   const [level, setLevel] = useState("110")
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const active = (state?.calibrate_left ?? 0) > 0
 
   useEffect(() => {
-    if (state && !gains) {
-      const g = state.settings.display.panel_gains as Gain[]
-      setGains(Array.from({ length: count }, (_, i) => g[i] ?? NEUTRAL))
-    }
-  }, [state, gains, count])
+    if (state && !stored) setGains(state.settings.display.panel_gains as Gain[])
+  }, [state, stored])
+  // one entry per panel, also when the panel layout changed since
+  const gains = stored && Array.from({ length: count }, (_, i): Gain => stored[i] ?? NEUTRAL)
 
   const show = (on: boolean, panel = sel, lv = level) =>
     api("POST", "/api/calibrate", { seconds: on ? 600 : 0, level: +lv, panel })
