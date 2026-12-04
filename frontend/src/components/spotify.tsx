@@ -82,7 +82,7 @@ function Step({ n, children }: { n: number; children: React.ReactNode }) {
   )
 }
 
-/** Everything to connect Spotify: the app keys, then the login. Used on the Einrichtung page and in the first setup. */
+/** Everything to connect Spotify: the app keys, then the login. Used in Einstellungen → Spotify and in the first setup. */
 export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload: () => void }) {
   const { state, refresh } = useStore()
   const [editing, setEditing] = useState(false)
@@ -123,7 +123,7 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
           Adresse.
         </p>
         <Button asChild size="sm" variant="outline" className="mt-3">
-          <a href={`${target.origin}/#setup`}>{target.host} öffnen</a>
+          <a href={`${target.origin}/#settings/spotify`}>{target.host} öffnen</a>
         </Button>
       </AlertDescription>
     </Alert>

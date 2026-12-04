@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react"
 
-import { BlendIcon } from "lucide-react"
-
 import { Section } from "@/components/common"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
@@ -79,7 +77,6 @@ export function PanelMatchCard() {
 
   return (
     <Section
-      icon={BlendIcon}
       title="Panels angleichen"
       description="Panels aus verschiedenen Chargen leuchten unterschiedlich hell und farbig. Zeig die Graufläche, wähle das auffälligste Panel und regle es herunter, bis alle gleich aussehen."
       footerStart={

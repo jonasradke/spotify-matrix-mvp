@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { DownloadIcon, ShieldCheckIcon } from "lucide-react"
+import { DownloadIcon } from "lucide-react"
 
 import { Disclosure, Section, StatusPill } from "@/components/common"
 import { useSetupInfo } from "@/components/spotify"
@@ -56,7 +56,6 @@ export function TrustCard() {
 
   return (
     <Section
-      icon={ShieldCheckIcon}
       title="Sichere Verbindung und App"
       description={
         trusted

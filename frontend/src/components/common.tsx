@@ -1,4 +1,4 @@
-import { useState, type ComponentType, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { AlertTriangleIcon, ChevronDownIcon } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Label } from "@/components/ui/label"
 import { api } from "@/lib/api"
@@ -201,21 +200,24 @@ export function ColorSwatch({ value, onChange, label }: { value: string; onChang
   )
 }
 
-export function PageTitle({ children, description }: { children: ReactNode; description?: string }) {
+export function PageTitle({ children, description, action }: { children: ReactNode; description?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-6 grid gap-1">
-      <h1 className="text-2xl font-semibold tracking-tight">{children}</h1>
-      {description && <p className="text-muted-foreground">{description}</p>}
+    <div className="mb-8 flex items-end justify-between gap-4">
+      <div className="grid gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">{children}</h1>
+        {description && <p className="text-muted-foreground">{description}</p>}
+      </div>
+      {action}
     </div>
   )
 }
 
 /**
- * The one card layout of the web UI: icon + title, a one-line description, a status
- * pill on the right, the content, and actions in the footer (right-aligned, primary last).
+ * The one section layout of the web UI (settings pattern): title, status and a short
+ * description on the left, the controls in one panel on the right; stacked where the
+ * section itself is narrow (a container query, so it also fits beside the settings list). Actions sit at the bottom of the panel, the main one on the right.
  */
 export function Section({
-  icon: Icon,
   title,
   description,
   status,
@@ -224,7 +226,6 @@ export function Section({
   children,
   className,
 }: {
-  icon?: ComponentType<{ className?: string }>
   title: ReactNode
   description?: ReactNode
   status?: ReactNode
@@ -235,24 +236,29 @@ export function Section({
   className?: string
 }) {
   return (
-    <Card className={className}>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          {Icon && <Icon className="size-4 shrink-0 text-primary" />}
-          {title}
-        </CardTitle>
-        {description && <CardDescription>{description}</CardDescription>}
-        {status && <CardAction>{status}</CardAction>}
-      </CardHeader>
-      {children && <CardContent className="grid gap-5">{children}</CardContent>}
-      {(footer || footerStart) && (
-        <CardFooter className="flex-wrap gap-2">
-          {footerStart}
-          <span className="flex-1" />
-          {footer}
-        </CardFooter>
-      )}
-    </Card>
+    <section className={cn("@container border-t py-8 first:border-t-0 first:pt-0 last:pb-0", className)}>
+      <div className="grid gap-x-10 gap-y-4 @3xl:grid-cols-[14rem_minmax(0,1fr)]">
+        <div className="grid content-start gap-1.5">
+          <h2 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-base font-semibold">
+            {title}
+            {status}
+          </h2>
+          {description && <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>}
+        </div>
+        {(children || footer || footerStart) && (
+          <div className="grid content-start gap-5 rounded-2xl bg-card p-5">
+            {children}
+            {(footer || footerStart) && (
+              <div className="-mx-5 -mb-1 flex flex-wrap items-center gap-2 border-t px-5 pt-4">
+                {footerStart}
+                <span className="flex-1" />
+                {footer}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -287,6 +293,39 @@ export function ActionRow({ text, children }: { text: ReactNode; children: React
     <div className="flex items-center justify-between gap-4">
       <p className="text-sm text-muted-foreground">{text}</p>
       <div className="flex shrink-0 gap-2">{children}</div>
+    </div>
+  )
+}
+
+/** One choice out of a few, as an inverted pill: the one segmented control of the UI. */
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T
+  options: readonly (readonly [T, string])[]
+  onChange: (v: T) => void
+  label: string
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex gap-1 rounded-full bg-secondary p-1">
+      {options.map(([id, text]) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={value === id}
+          onClick={() => value !== id && onChange(id)}
+          className={cn(
+            "min-h-10 flex-auto rounded-full px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            value === id && "bg-foreground text-background hover:text-background",
+          )}
+        >
+          {text}
+        </button>
+      ))}
     </div>
   )
 }

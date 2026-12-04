@@ -29,7 +29,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         first.current = false
         if (sessionStorage.getItem("panelApplied")) {
           sessionStorage.removeItem("panelApplied")
-          if (s.display_error) toast.error("Die Matrix startet mit diesen Einstellungen nicht – siehe Einrichtung → Panel")
+          if (s.display_error) toast.error("Die Matrix startet mit diesen Einstellungen nicht – siehe Einstellungen → Panel")
           else toast.success(`Panel läuft mit den neuen Einstellungen (${s.size[0]} × ${s.size[1]})`)
         }
       }

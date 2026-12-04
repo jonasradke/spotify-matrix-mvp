@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
-import { CpuIcon, DownloadIcon, KeyRoundIcon, LifeBuoyIcon, SparklesIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { ActionRow, Confirm, Disclosure, PageTitle, Row, Section, StatusPill, type Tone } from "@/components/common"
-import { TrustCard } from "@/components/trust"
+import { ActionRow, Confirm, Disclosure, Row, Section, StatusPill, type Tone } from "@/components/common"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -12,26 +10,6 @@ import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { api, patchSettings, type UpdateInfo } from "@/lib/api"
 import { useStore } from "@/lib/store"
-
-export function SystemPage() {
-  return (
-    <>
-      <PageTitle description="Gerät, Updates und Zugang.">System</PageTitle>
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <div className="grid gap-6">
-          <DeviceCard />
-          <UpdateCard />
-          <NewsCard />
-        </div>
-        <div className="grid gap-6">
-          <TrustCard />
-          <AccessCard />
-          <HelpCard />
-        </div>
-      </div>
-    </>
-  )
-}
 
 export function DeviceNameInput({ value, onChange, id = "devName" }: { value: string; onChange: (v: string) => void; id?: string }) {
   return (
@@ -46,8 +24,8 @@ export function DeviceNameInput({ value, onChange, id = "devName" }: { value: st
   )
 }
 
-function DeviceCard() {
-  const { state, refresh, restart } = useStore()
+export function DeviceCard() {
+  const { state, refresh } = useStore()
   const [name, setName] = useState<string | null>(null)
   if (!state) return null
   const current = state.settings.system.name
@@ -64,25 +42,6 @@ function DeviceCard() {
     setName(null)
     toast.success("Name gespeichert")
   }
-  const SYS: Record<string, [string, string, string, number]> = {
-    restart: ["Programm neu starten?", "Die Matrix ist dabei ein paar Sekunden aus.", "Startet neu…", 60],
-    reboot: ["Raspberry Pi neu starten?", "Die Matrix ist etwa eine Minute dunkel.", "Pi startet neu…", 180],
-    poweroff: [
-      "Raspberry Pi ausschalten?",
-      "Danach muss er durch Aus- und Einstecken wieder gestartet werden.",
-      "Pi wird ausgeschaltet…",
-      0,
-    ],
-  }
-  const run = async (a: string) => {
-    try {
-      await api("POST", "/api/system", { action: a })
-    } catch {
-      return
-    }
-    if (a === "poweroff") toast(SYS[a][2])
-    else restart(SYS[a][2], SYS[a][3])
-  }
   const facts: [string, string][] = [
     ["Adresse", location.host],
     ...(state.pi_model ? [["Modell", state.pi_model] as [string, string]] : []),
@@ -90,7 +49,7 @@ function DeviceCard() {
     ["Version", state.commit ? `${state.version} (${state.commit})` : state.version],
   ]
   return (
-    <Section icon={CpuIcon} title="Gerät" description="Name, Adresse und Neustart.">
+    <Section title="Name und Infos" description="Der Name erscheint im Browser und in Home Assistant.">
       <form
         className="grid gap-2"
         onSubmit={(e) => {
@@ -105,7 +64,6 @@ function DeviceCard() {
             Speichern
           </Button>
         </div>
-        <p className="text-sm text-muted-foreground">Erscheint im Browser und in Home Assistant.</p>
       </form>
       <Separator />
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
@@ -117,10 +75,9 @@ function DeviceCard() {
         ))}
       </dl>
       <Separator />
-      <div className="grid gap-2">
+      <div>
         <Button
           variant={state.hello_left > 0 ? "secondary" : "outline"}
-          className="w-full"
           onClick={() =>
             api("POST", "/api/hello", {
               seconds: state.hello_left > 0 ? 0 : 20,
@@ -133,28 +90,50 @@ function DeviceCard() {
             {state.hello_left > 0 ? `Startbildschirm ausblenden (${Math.ceil(state.hello_left)} s)` : "Startbildschirm zeigen"}
           </span>
         </Button>
-        <div className="flex flex-wrap gap-2">
-          {(["restart", "reboot", "poweroff"] as const).map((a) => (
-            <Confirm
-              key={a}
-              title={SYS[a][0]}
-              description={SYS[a][1]}
-              action={a === "poweroff" ? "Ausschalten" : "Neu starten"}
-              destructive={a === "poweroff"}
-              onConfirm={() => run(a)}
-            >
-              <Button variant={a === "poweroff" ? "destructive" : "outline"} className="flex-1">
-                {
-                  {
-                    restart: "Programm neu starten",
-                    reboot: "Pi neu starten",
-                    poweroff: "Ausschalten",
-                  }[a]
-                }
-              </Button>
-            </Confirm>
-          ))}
-        </div>
+      </div>
+    </Section>
+  )
+}
+
+const SYS: Record<string, [string, string, string, number, string]> = {
+  restart: ["Programm neu starten?", "Die Matrix ist dabei ein paar Sekunden aus.", "Startet neu…", 60, "Programm neu starten"],
+  reboot: ["Raspberry Pi neu starten?", "Die Matrix ist etwa eine Minute dunkel.", "Pi startet neu…", 180, "Pi neu starten"],
+  poweroff: [
+    "Raspberry Pi ausschalten?",
+    "Danach muss er durch Aus- und Einstecken wieder gestartet werden.",
+    "Pi wird ausgeschaltet…",
+    0,
+    "Ausschalten",
+  ],
+}
+
+/** Restart and power off, apart from everything else. */
+export function PowerCard() {
+  const { restart } = useStore()
+  const run = async (a: string) => {
+    try {
+      await api("POST", "/api/system", { action: a })
+    } catch {
+      return
+    }
+    if (a === "poweroff") toast(SYS[a][2])
+    else restart(SYS[a][2], SYS[a][3])
+  }
+  return (
+    <Section title="Neu starten" description="Hilft, wenn etwas hängt. Vor dem Abstecken lieber ausschalten.">
+      <div className="flex flex-wrap gap-2">
+        {(["restart", "reboot", "poweroff"] as const).map((a) => (
+          <Confirm
+            key={a}
+            title={SYS[a][0]}
+            description={SYS[a][1]}
+            action={a === "poweroff" ? "Ausschalten" : "Neu starten"}
+            destructive={a === "poweroff"}
+            onConfirm={() => run(a)}
+          >
+            <Button variant={a === "poweroff" ? "destructive" : "outline"}>{SYS[a][4]}</Button>
+          </Confirm>
+        ))}
       </div>
     </Section>
   )
@@ -184,7 +163,7 @@ export function useUpdate() {
   return { u, setU, load, checking }
 }
 
-function UpdateCard() {
+export function UpdateCard() {
   const { state, refresh, restart } = useStore()
   const { u, setU, load, checking } = useUpdate()
   const [branch, setBranch] = useState<string | null>(null)
@@ -222,12 +201,7 @@ function UpdateCard() {
   }
 
   return (
-    <Section
-      icon={DownloadIcon}
-      title="Updates"
-      description="Neue Versionen kommen von GitHub."
-      status={<StatusPill tone={pill[1]}>{pill[0]}</StatusPill>}
-    >
+    <Section title="Version" description="Neue Versionen kommen von GitHub." status={<StatusPill tone={pill[1]}>{pill[0]}</StatusPill>}>
       <p className="text-sm text-muted-foreground">{text}</p>
       {!checking && a && a.behind > 0 && a.changes.length > 0 && (
         <ul className="grid list-disc gap-1 pl-5 text-sm">
@@ -296,18 +270,18 @@ function UpdateCard() {
 const HELP: [string, string][] = [
   [
     "Die Matrix zeigt kein Cover",
-    "Prüfe unter Einrichtung, ob Spotify „Verbunden“ zeigt. Cover erscheinen nur, wenn wirklich etwas läuft.",
+    "Prüfe unter Einstellungen → Spotify, ob es „Verbunden“ zeigt. Cover erscheinen nur, wenn wirklich etwas läuft.",
   ],
-  ["Streifen oder Flackern", "Unter Einrichtung → Panel die Bauart prüfen. Bei Flackern die GPIO-Verzögerung um 1 erhöhen."],
+  ["Streifen oder Flackern", "Unter Einstellungen → Panel die Bauart prüfen. Bei Flackern die GPIO-Verzögerung um 1 erhöhen."],
   [
     "Panels sehen unterschiedlich aus",
-    "Unter Einrichtung → Panels angleichen die Graufläche zeigen und das auffälligste Panel herunterregeln.",
+    "Unter Einstellungen → Panel → Panels angleichen die Graufläche zeigen und das auffälligste Panel herunterregeln.",
   ],
   ["Die Seite ist nicht erreichbar", "Die Matrix kurz vom Strom nehmen. Nach etwa einer Minute ist sie wieder da."],
   ["Passwort vergessen", "Über SSH die Datei /var/lib/matrixd/auth.json löschen. Danach zeigt die Matrix einen neuen Code."],
 ]
 
-function NewsCard() {
+export function NewsCard() {
   const [news, setNews] = useState<{
     changes: string[]
     at: number | null
@@ -319,7 +293,6 @@ function NewsCard() {
   }, [])
   return (
     <Section
-      icon={SparklesIcon}
       title="Neu in dieser Version"
       description={
         news?.at
@@ -340,9 +313,9 @@ function NewsCard() {
   )
 }
 
-function HelpCard() {
+export function HelpCard() {
   return (
-    <Section icon={LifeBuoyIcon} title="Hilfe" description="Wenn etwas nicht so läuft, wie es soll.">
+    <Section title="Häufige Fragen" description="Wenn etwas nicht so läuft, wie es soll.">
       <Accordion type="single" collapsible className="-my-2">
         {HELP.map(([q, a]) => (
           <AccordionItem key={q} value={q}>
@@ -355,7 +328,7 @@ function HelpCard() {
   )
 }
 
-function AccessCard() {
+export function AccessCard() {
   const [open, setOpen] = useState(false)
   const [cur, setCur] = useState("")
   const [nw, setNw] = useState("")
@@ -375,7 +348,7 @@ function AccessCard() {
     toast.success("Passwort geändert")
   }
   return (
-    <Section icon={KeyRoundIcon} title="Zugang" description="Passwort und angemeldete Geräte.">
+    <Section title="Anmeldung" description="Passwort und angemeldete Geräte.">
       <form method="post" action="/logout">
         <ActionRow text="Auf diesem Gerät abmelden.">
           <Button type="submit" variant="outline">

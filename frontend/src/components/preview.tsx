@@ -4,7 +4,7 @@ import { Dot } from "@/components/common"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
-const SCREENS: Record<string, string> = {
+export const SCREENS: Record<string, string> = {
   now_playing: "Zeigt Musik",
   clock: "Zeigt die Uhr",
   clock_date: "Zeigt Uhr und Datum",

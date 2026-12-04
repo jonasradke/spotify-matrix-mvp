@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react"
-import { Grid2x2Icon, HouseIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Disclosure, DisplayErrorAlert, Row, Section, StatusPill } from "@/components/common"
 import { PresetPicker } from "@/components/panel"
-import { PanelMatchCard } from "@/components/panel-match"
-import { SpotifyLogo, SpotifyPill, SpotifySetup, useSetupInfo } from "@/components/spotify"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -13,32 +10,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { api, patchSettings, PRESETS, presetOf, type MatrixSettings, type SetupInfo } from "@/lib/api"
 import { useStore } from "@/lib/store"
-import { PageTitle } from "@/components/common"
-
-export function SetupPage() {
-  const { state } = useStore()
-  const { info, load } = useSetupInfo()
-  return (
-    <>
-      <PageTitle description="Spotify, das Panel und Home Assistant.">Einrichtung</PageTitle>
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Section
-          icon={SpotifyLogo}
-          title="Spotify"
-          description="Damit die Matrix das Cover von dem zeigt, was du hörst."
-          status={<SpotifyPill status={info?.spotify ?? state?.spotify ?? "unconfigured"} />}
-        >
-          <SpotifySetup info={info} reload={load} />
-        </Section>
-        <div className="grid gap-6">
-          <PanelCard />
-          <PanelMatchCard />
-          <HomeAssistantCard info={info} reload={load} />
-        </div>
-      </div>
-    </>
-  )
-}
 
 const MAPPINGS = [
   ["regular", "Standard"],
@@ -59,7 +30,7 @@ const NUMBERS: [keyof MatrixSettings, string, number, number][] = [
   ["limit_refresh_rate_hz", "Max. Bildrate (0 = aus)", 0, 1000],
 ]
 
-function PanelCard() {
+export function PanelCard() {
   const { state, restart, refresh } = useStore()
   const [m, setM] = useState<MatrixSettings | null>(null)
   const [preset, setPreset] = useState("custom")
@@ -96,9 +67,8 @@ function PanelCard() {
 
   return (
     <Section
-      icon={Grid2x2Icon}
-      title="Panel"
-      description="Wie die LED-Panels gebaut und angeschlossen sind."
+      title="Aufbau"
+      description="Welche Panels angeschlossen sind und wie. Falsche Werte schaden nicht."
       status={
         state.display_error ? (
           <StatusPill tone="err">Aus – Fehler</StatusPill>
@@ -206,7 +176,7 @@ function PanelCard() {
   )
 }
 
-function HomeAssistantCard({ info, reload }: { info: SetupInfo | null; reload: () => void }) {
+export function HomeAssistantCard({ info, reload }: { info: SetupInfo | null; reload: () => void }) {
   const c = info?.credentials
   const [on, setOn] = useState<boolean | null>(null)
   const [host, setHost] = useState<string | null>(null)
@@ -247,9 +217,8 @@ function HomeAssistantCard({ info, reload }: { info: SetupInfo | null; reload: (
 
   return (
     <Section
-      icon={HouseIcon}
-      title="Home Assistant"
-      description="Steuern und Automationen über MQTT."
+      title="MQTT-Verbindung"
+      description="Damit Home Assistant die Matrix steuern und in Automationen nutzen kann."
       status={<StatusPill tone={tone}>{status}</StatusPill>}
       footer={enabled && <Button onClick={save}>Speichern</Button>}
     >

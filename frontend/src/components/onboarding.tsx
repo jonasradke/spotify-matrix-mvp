@@ -79,7 +79,7 @@ export function Onboarding() {
 
   const titles = [
     ["Wie soll die Matrix heißen?", "Der Name erscheint im Browser, auf der Anmeldeseite und in Home Assistant."],
-    ["Welche Panels sind angeschlossen?", "Das lässt sich später unter Einrichtung jederzeit ändern."],
+    ["Welche Panels sind angeschlossen?", "Das lässt sich später unter Einstellungen jederzeit ändern."],
     ["Spotify verbinden", "Dann zeigt die Matrix das Cover von dem, was gerade läuft."],
     ["Alles bereit", ""],
   ]
@@ -132,8 +132,10 @@ export function Onboarding() {
               <ul className="grid gap-3 text-sm">
                 {[
                   `Die Matrix heißt jetzt „${state.settings.system.name}“.`,
-                  sessionStorage.getItem(PANEL_KEY) ? "Das Panel wird gleich mit den neuen Einstellungen gestartet." : "Das Panel ist eingestellt.",
-                  sp === "ok" ? "Spotify ist verbunden." : "Spotify kannst du jederzeit unter Einrichtung verbinden.",
+                  sessionStorage.getItem(PANEL_KEY)
+                    ? "Das Panel wird gleich mit den neuen Einstellungen gestartet."
+                    : "Das Panel ist eingestellt.",
+                  sp === "ok" ? "Spotify ist verbunden." : "Spotify kannst du jederzeit unter Einstellungen verbinden.",
                   "Updates kommen nachts von selbst.",
                 ].map((t) => (
                   <li key={t} className="flex gap-3">
