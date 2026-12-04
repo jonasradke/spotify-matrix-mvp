@@ -8,6 +8,7 @@ import { Dot, Logo, useStatus } from "@/components/common"
 import { Onboarding } from "@/components/onboarding"
 import { Toaster } from "@/components/ui/sonner"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { registerServiceWorker } from "@/lib/pwa"
 import { StoreProvider, useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { DisplayPage } from "@/pages/display"
@@ -141,6 +142,8 @@ function App() {
     </div>
   )
 }
+
+registerServiceWorker()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

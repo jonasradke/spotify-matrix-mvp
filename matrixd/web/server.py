@@ -210,15 +210,27 @@ def create_app(
         resp.delete_cookie(COOKIE, path="/")
         return resp
 
-    @app.get("/icon.svg")
-    def icon() -> Response:
-        return Response(_page("icon.svg"), media_type="image/svg+xml",
-                        headers={"Cache-Control": "public, max-age=86400"})
+    # files at the root of the build: app icons, manifest and the service worker (PWA)
+    ROOT_FILES = {
+        "icon.svg": "image/svg+xml",
+        "icon-192.png": "image/png",
+        "icon-512.png": "image/png",
+        "icon-maskable.png": "image/png",
+        "apple-touch-icon.png": "image/png",
+        "manifest.webmanifest": "application/manifest+json",
+        "sw.js": "text/javascript",
+    }
 
-    @app.get("/manifest.webmanifest")
-    def manifest() -> Response:
-        return Response(_page("manifest.webmanifest"), media_type="application/manifest+json",
-                        headers={"Cache-Control": "public, max-age=86400"})
+    def root_file(name: str):
+        def serve() -> Response:
+            # the service worker must be re-checked on every load so updates arrive right away
+            cache = "no-cache" if name == "sw.js" else "public, max-age=86400"
+            return Response((DIST / name).read_bytes(), media_type=ROOT_FILES[name],
+                            headers={"Cache-Control": cache})
+        return serve
+
+    for _name in ROOT_FILES:
+        app.add_api_route(f"/{_name}", root_file(_name), methods=["GET"])
 
     @app.get("/health")
     def health() -> dict:
@@ -241,6 +253,8 @@ def create_app(
             "message": state.message.text if state.message and state.message.until > time.monotonic() else None,
             "settings": store.current.to_dict(),
             "size": [preview.width, preview.height],
+            "pi_model": state.pi_model,
+            "tuning": state.tuning,
         }
 
     @app.patch("/api/settings", dependencies=user)

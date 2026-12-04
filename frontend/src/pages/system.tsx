@@ -78,6 +78,7 @@ function DeviceCard() {
   }
   const facts: [string, string][] = [
     ["Adresse", location.host],
+    ...(state.pi_model ? [["Modell", state.pi_model] as [string, string]] : []),
     ["Größe", `${state.size[0]} × ${state.size[1]} LEDs`],
     ["Version", state.commit ? `${state.version} (${state.commit})` : state.version],
   ]

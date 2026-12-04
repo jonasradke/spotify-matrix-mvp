@@ -21,6 +21,7 @@ from .config import SettingsStore
 from .display.compositor import Compositor
 from .display.driver import EmulatorDriver
 from .display.safe import clear_failure, start_hardware
+from .display.tuning import NAMES, PI5_UNSUPPORTED, family, pi_model, tuned
 from .display.tee import TeeDriver
 from .screens import default_screens
 from .sources.art import ArtCache
@@ -100,9 +101,16 @@ async def run(opts: Options) -> None:
     preview = EmulatorDriver(cfg.width, cfg.height)
     preview.bind_loop(asyncio.get_running_loop())
     driver = preview
-    if not opts.emulator:
+    model = pi_model()
+    state.pi_model = NAMES.get(family(model) or "", model)
+    if not opts.emulator and family(model) == "pi5":
+        state.display_error = PI5_UNSUPPORTED
+    elif not opts.emulator:
         # Never let the panel take the web UI down: on failure we run with the preview only.
-        hardware, state.display_error = start_hardware(cfg, opts.priv_user, opts.data_dir)
+        run_cfg, state.tuning = tuned(cfg, model)
+        if state.tuning:
+            log.info("auto-tuned for %s: %s", model, state.tuning)
+        hardware, state.display_error = start_hardware(run_cfg, opts.priv_user, opts.data_dir)
         if hardware is not None:
             def panel_error(msg: str) -> None:
                 state.display_error = msg

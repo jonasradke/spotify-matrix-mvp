@@ -79,6 +79,8 @@ function PanelCard() {
     }
   }, [state, m])
   if (!state || !m) return null
+  // values the panel chose itself for this Pi (only while the switch is on and it was applied)
+  const autoField = (k: keyof MatrixSettings) => m.auto_tune && state.settings.matrix.auto_tune && state.tuning[k] !== undefined
 
   const change = (next: MatrixSettings) => {
     setM(next)
@@ -132,6 +134,17 @@ function PanelCard() {
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="grid gap-4 pt-3">
+            <Row
+              label="Automatisch an den Pi anpassen"
+              hint={
+                state.pi_model
+                  ? `Erkannt: ${state.pi_model}. Stellt die GPIO-Verzögerung${state.tuning.pwm_bits !== undefined ? " und die PWM-Bits" : ""} passend ein.`
+                  : "Stellt die GPIO-Verzögerung passend zum Raspberry Pi ein."
+              }
+              htmlFor="m_auto"
+            >
+              <Switch id="m_auto" checked={m.auto_tune} onCheckedChange={(v) => change({ ...m, auto_tune: v })} />
+            </Row>
             <div className="grid grid-cols-2 gap-4">
               {NUMBERS.map(([k, label, min, max]) => (
                 <div key={k} className="grid gap-2">
@@ -142,7 +155,8 @@ function PanelCard() {
                     min={min}
                     max={max}
                     className="tabular"
-                    value={m[k] as number}
+                    disabled={autoField(k)}
+                    value={autoField(k) ? (state.tuning[k] as number) : (m[k] as number)}
                     onChange={(e) => change({ ...m, [k]: e.target.value === "" ? min : +e.target.value })}
                   />
                 </div>

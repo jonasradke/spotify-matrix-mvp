@@ -170,4 +170,6 @@ def test_built_assets_are_served(tmp_path):
                 assert r.status_code == 200, link
                 assert "immutable" in r.headers["cache-control"]
         assert c.get("/assets/..%2Findex.html").status_code == 404
-        assert c.get("/icon.svg").status_code == 200
+        for f in ("/icon.svg", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/sw.js"):
+            assert c.get(f).status_code == 200, f
+        assert c.get("/sw.js").headers["cache-control"] == "no-cache"

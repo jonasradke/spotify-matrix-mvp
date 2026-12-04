@@ -12,6 +12,7 @@ export type MatrixSettings = {
   pwm_lsb_nanoseconds: number
   limit_refresh_rate_hz: number
   show_refresh_rate: boolean
+  auto_tune: boolean
 }
 
 export type Settings = {
@@ -34,6 +35,8 @@ export type AppState = {
   message: string | null
   settings: Settings
   size: [number, number]
+  pi_model: string | null
+  tuning: Partial<Record<keyof MatrixSettings, number>>
 }
 
 export type NowPlaying = {

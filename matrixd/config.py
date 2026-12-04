@@ -107,6 +107,8 @@ class MatrixSettings:
     pwm_lsb_nanoseconds: int = 130
     limit_refresh_rate_hz: int = 0  # 0 = unlimited
     show_refresh_rate: bool = False
+    # Choose GPIO slowdown (and colour depth on slow Pis) to suit the detected Raspberry Pi.
+    auto_tune: bool = True
 
     @property
     def width(self) -> int:
@@ -131,6 +133,7 @@ class MatrixSettings:
             pwm_lsb_nanoseconds=_int(d.get("pwm_lsb_nanoseconds"), x.pwm_lsb_nanoseconds, 50, 3000),
             limit_refresh_rate_hz=_int(d.get("limit_refresh_rate_hz"), x.limit_refresh_rate_hz, 0, 1000),
             show_refresh_rate=_bool(d.get("show_refresh_rate"), x.show_refresh_rate),
+            auto_tune=_bool(d.get("auto_tune"), x.auto_tune),
         )
 
 
