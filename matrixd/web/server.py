@@ -12,11 +12,14 @@ Security model:
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import ssl
 import html as htmllib
 import mimetypes
 import subprocess
 import time
 from importlib.resources import files
+from pathlib import Path
 from typing import Callable
 from urllib.parse import parse_qs, urlparse
 
@@ -26,6 +29,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, Field
 
 from .. import __version__
+from .. import spotify_app as spotify_app_module
 from ..auth import COOKIE, SESSION_DAYS, Auth, LoginLimiter, Pairing
 from ..config import SettingsStore
 from ..display.driver import EmulatorDriver
@@ -50,6 +54,10 @@ class ModeIn(BaseModel):
 class PasswordIn(BaseModel):
     current: str = Field(max_length=200)
     new: str = Field(min_length=8, max_length=200)
+
+
+class HelloIn(BaseModel):
+    seconds: float = Field(default=20, gt=0, le=120)
 
 
 class SystemIn(BaseModel):
@@ -88,6 +96,7 @@ def create_app(
     mqtt=None,
     updater=None,
     web_host: str = "matrix.local",
+    ca_file: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(title="matrixd", docs_url=None, redoc_url=None, openapi_url=None)
     limiter = LoginLimiter()
@@ -307,15 +316,42 @@ def create_app(
         session_cookie(resp, request)  # every other session is logged out now
         return resp
 
+    def ca_der() -> bytes | None:
+        try:
+            return ssl.PEM_cert_to_DER_cert(ca_file.read_text(encoding="ascii")) if ca_file else None
+        except (OSError, ValueError):
+            return None
+
+    @app.get("/ca.crt")
+    def ca_cert() -> Response:
+        """The Matrix's own certificate authority, to install on phones and PCs (public, no login)."""
+        der = ca_der()
+        if der is None:
+            raise HTTPException(404)
+        name = web_host.split(".")[0] or "matrix"
+        return Response(der, media_type="application/x-x509-ca-cert",
+                        headers={"Content-Disposition": f'attachment; filename="{name}-ca.crt"',
+                                 "Cache-Control": "no-cache"})
+
+    @app.post("/api/hello", dependencies=user)
+    def show_hello(h: HelloIn) -> dict:
+        """Show the startup screen (logo and address) again."""
+        state.hello_from = time.monotonic()
+        state.hello_until = state.hello_from + h.seconds
+        return {"ok": True}
+
     def setup_info() -> dict:
         c = credentials.current if credentials else None
         return {
             "web_host": web_host,
             "redirect_uri": spotify.redirect_uri if spotify else f"https://{web_host}/callback",
             "credentials": c.public() if c else None,
+            "shared_app": bool(spotify_app_module.CLIENT_ID),
+            "own_app": bool(c and c.spotify_client_id),
             "spotify": state.spotify_status,
             "mqtt": mqtt.status if mqtt else "Aus",
             "mqtt_node": mqtt.node_id if mqtt else None,
+            "ca_fingerprint": (lambda d: d and ":".join(f"{b:02X}" for b in hashlib.sha256(d).digest()))(ca_der()),
         }
 
     @app.get("/api/setup", dependencies=user)

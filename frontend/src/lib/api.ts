@@ -67,6 +67,9 @@ export type SetupInfo = {
   spotify: SpotifyStatus
   mqtt: string
   mqtt_node: string | null
+  shared_app: boolean
+  own_app: boolean
+  ca_fingerprint: string | null
 }
 
 export type UpdateInfo = {

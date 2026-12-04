@@ -12,6 +12,8 @@ User=root
 WorkingDirectory=/opt/matrixd/app
 # HTTPS on 443 (and a redirect on 80) for the network; plain HTTP stays on 127.0.0.1:8080
 # for the deploy health check and SSH tunnels.
+# Renews the TLS certificate when it runs out or the host name changed (needs root).
+ExecStartPre=/bin/bash /opt/matrixd/app/deploy/tls.sh
 ExecStart=/opt/matrixd/venv/bin/python -m matrixd --data-dir /var/lib/matrixd --user matrix   --host 0.0.0.0 --https-port 443 --redirect-port 80 --port 8080   --cert /var/lib/matrixd/tls/cert.pem --key /var/lib/matrixd/tls/key.pem
 Restart=always
 RestartSec=5

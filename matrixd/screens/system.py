@@ -62,7 +62,7 @@ class HelloScreen(Screen):
         img = self.blank(ctx)
         draw = ImageDraw.Draw(img)
         k = ctx.scale
-        t = ctx.t - (ctx.state.hello_until - 12)  # seconds since start
+        t = ctx.t - ctx.state.hello_from  # seconds since the screen began
         dot, gap = 6 * k, 3 * k
         size = 3 * dot + 2 * gap
         x0, y0 = (ctx.width - size) // 2, 8 * k

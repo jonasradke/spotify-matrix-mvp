@@ -8,16 +8,9 @@ TLS=$DATA/tls
 command -v openssl >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends openssl
 command -v sudo >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends sudo
 
-# Self-signed certificate (10 years). The browser warns once; after that the
-# connection, login and session cookie are encrypted on the network.
+# Certificate authority of this Matrix and the server certificate it signs (tls.sh).
 install -d -m 750 -o root -g matrix "$TLS"
-if [ ! -s "$TLS/cert.pem" ] || [ ! -s "$TLS/key.pem" ]; then
-  echo "creating TLS certificate for $(hostname).local"
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650     -subj "/CN=$(hostname).local"     -addext "subjectAltName=DNS:$(hostname).local,DNS:$(hostname)"     -keyout "$TLS/key.pem" -out "$TLS/cert.pem" 2>/dev/null
-fi
-# matrixd reads them after dropping root, as the matrix user
-chown root:matrix "$TLS/cert.pem" "$TLS/key.pem"
-chmod 640 "$TLS/key.pem"; chmod 644 "$TLS/cert.pem"
+bash "$(dirname "$0")/tls.sh" "$TLS"
 
 # The web UI may reboot / power off the Pi, and nothing else.
 RULE=/etc/sudoers.d/matrixd

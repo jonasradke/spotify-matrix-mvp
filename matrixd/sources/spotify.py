@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -101,7 +102,12 @@ class SpotifyClient:
 
     @property
     def configured(self) -> bool:
-        return bool(self.client_id and self.client_secret)
+        return bool(self.client_id)
+
+    @property
+    def pkce(self) -> bool:
+        """Without a client secret the login uses PKCE (a one-time key per login instead)."""
+        return not self.client_secret
 
     @property
     def linked(self) -> bool:
@@ -112,27 +118,42 @@ class SpotifyClient:
     def authorize_url(self) -> str:
         state = secrets.token_urlsafe(16)
         cutoff = self.now() - 600
-        self._pending_states = {s: ts for s, ts in self._pending_states.items() if ts > cutoff}
-        self._pending_states[state] = self.now()
-        return AUTH_URL + "?" + urlencode({
+        self._pending_states = {s: v for s, v in self._pending_states.items() if v[0] > cutoff}
+        verifier = secrets.token_urlsafe(64)
+        self._pending_states[state] = (self.now(), verifier)
+        params = {
             "client_id": self.client_id,
             "response_type": "code",
             "redirect_uri": self.redirect_uri,
             "scope": SCOPES,
             "state": state,
-        })
+        }
+        if self.pkce:
+            digest = hashlib.sha256(verifier.encode()).digest()
+            params["code_challenge"] = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+            params["code_challenge_method"] = "S256"
+        return AUTH_URL + "?" + urlencode(params)
 
     def _basic_auth(self) -> dict:
+        if self.pkce:
+            return {}
         raw = f"{self.client_id}:{self.client_secret}".encode()
         return {"Authorization": "Basic " + base64.b64encode(raw).decode()}
 
+    def _client(self) -> dict:
+        """With PKCE the app is named in the form instead of a Basic-Auth header."""
+        return {"client_id": self.client_id} if self.pkce else {}
+
     async def finish_login(self, code: str, state: str) -> None:
-        if not state or self._pending_states.pop(state, None) is None:
+        pending = self._pending_states.pop(state, None) if state else None
+        if pending is None:
             raise SpotifyAuthError("Ungültiger oder abgelaufener Login-Versuch")
+        extra = {**self._client(), "code_verifier": pending[1]} if self.pkce else {}
         r = await self.http.post(TOKEN_URL, headers=self._basic_auth(), data={
             "grant_type": "authorization_code",
             "code": code,
             "redirect_uri": self.redirect_uri,
+            **extra,
         })
         if r.status_code != 200:
             raise SpotifyAuthError(f"Token-Austausch fehlgeschlagen ({r.status_code})")
@@ -159,6 +180,7 @@ class SpotifyClient:
                 r = await self.http.post(TOKEN_URL, headers=self._basic_auth(), data={
                     "grant_type": "refresh_token",
                     "refresh_token": self._token["refresh_token"],
+                    **self._client(),
                 })
                 if r.status_code in (400, 401):
                     log.warning("spotify refresh rejected: %s", r.text[:200])

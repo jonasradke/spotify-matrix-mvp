@@ -228,3 +228,31 @@ def test_api_now_playing_and_commands(tmp_path):
         r = c.get("/spotify/login", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"].startswith("https://accounts.spotify.com/authorize")
         assert c.get("/callback?error=access_denied", follow_redirects=False).headers["location"] == "/?spotify=error"
+
+
+def test_pkce_login_without_secret(tmp_path):
+    """The shared app has no secret: the login proves itself with a one-time PKCE key."""
+    import base64
+    import hashlib
+
+    forms = []
+
+    class Recorder(FakeSpotify):
+        def __call__(self, req):
+            if req.url.host == "accounts.spotify.com":
+                forms.append((dict(req.headers), parse_qs(req.content.decode())))
+            return super().__call__(req)
+
+    fake, http, client = make(tmp_path, fake=Recorder(), token=False)
+    client.client_secret = ""
+    assert client.configured and client.pkce
+    q = parse_qs(urlparse(client.authorize_url()).query)
+    assert q["code_challenge_method"] == ["S256"]
+    run(client.finish_login("code", q["state"][0]))
+    headers, form = forms[-1]
+    assert "authorization" not in {k.lower() for k in headers}
+    assert form["client_id"] == ["id"]
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(form["code_verifier"][0].encode()).digest()).rstrip(b"=").decode()
+    assert q["code_challenge"] == [challenge]
+    run(client._access_token(force_refresh=True))
+    assert forms[-1][1]["client_id"] == ["id"] and forms[-1][1]["grant_type"] == ["refresh_token"]

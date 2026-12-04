@@ -21,6 +21,7 @@ from .config import SettingsStore
 from .display.compositor import Compositor
 from .display.driver import EmulatorDriver
 from .display.safe import clear_failure, start_hardware
+from . import spotify_app as spotify_app_module
 from .display.tuning import NAMES, PI5_UNSUPPORTED, family, pi_model, tuned
 from .display.tee import TeeDriver
 from .screens import default_screens
@@ -88,7 +89,8 @@ async def run(opts: Options) -> None:
     state = AppState()
     host = web_host()
     state.web_host = host
-    state.hello_until = time.monotonic() + HELLO_SECONDS  # logo and address after every start
+    state.hello_from = time.monotonic()
+    state.hello_until = state.hello_from + HELLO_SECONDS  # logo and address after every start
 
     https = bool(opts.https_port and opts.certfile and opts.keyfile)
     # Bind every port while we still may be root: the matrix library drops privileges.
@@ -127,15 +129,18 @@ async def run(opts: Options) -> None:
     def redirect_uri() -> str:
         return credentials.current.spotify_redirect_uri or f"https://{host}/callback"
 
-    c = credentials.current
-    spotify = SpotifyClient(c.spotify_client_id, c.spotify_client_secret, redirect_uri(),
+    def spotify_app(c) -> tuple[str, str]:
+        # an own app from the web UI, otherwise the shared one (PKCE, no secret)
+        return (c.spotify_client_id, c.spotify_client_secret) if c.spotify_client_id else (spotify_app_module.CLIENT_ID, "")
+
+    spotify = SpotifyClient(*spotify_app(credentials.current), redirect_uri(),
                             tokens=TokenStore(opts.data_dir / "spotify_token.json"), http=http)
     spotify_source = SpotifySource(spotify, state, ArtCache(http, (preview.width, preview.height)))
 
     def on_credentials(old, new) -> None:
-        spotify.client_id, spotify.client_secret = new.spotify_client_id, new.spotify_client_secret
+        spotify.client_id, spotify.client_secret = spotify_app(new)
         spotify.redirect_uri = redirect_uri()
-        if (old.spotify_client_id, old.spotify_client_secret) != (new.spotify_client_id, new.spotify_client_secret):
+        if spotify_app(old) != spotify_app(new):
             spotify.logout()  # a token belongs to the app it was issued for
         spotify_source.wake()
 
@@ -181,7 +186,8 @@ async def run(opts: Options) -> None:
     app = create_app(store, state, preview, compositor, spotify, spotify_source, auth=auth,
                      on_restart=shutdown,  # systemd (Restart=always) starts us again
                      on_display_retry=None if opts.emulator else retry_display,
-                     pairing=pairing, credentials=credentials, mqtt=mqtt, updater=updater, web_host=host)
+                     pairing=pairing, credentials=credentials, mqtt=mqtt, updater=updater, web_host=host,
+                     ca_file=opts.certfile.parent / "ca.pem" if opts.certfile else None)
 
     def server(asgi, sock, **ssl) -> None:
         srv = uvicorn.Server(uvicorn.Config(asgi, log_level="warning", proxy_headers=False,

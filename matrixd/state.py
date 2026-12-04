@@ -50,6 +50,7 @@ class AppState:
     spotify_status: str = "unlinked"  # unconfigured | unlinked | ok | error | relink
     pairing_code: Optional[str] = None  # set while no web password exists: shown on the panel
     updating: bool = False  # an update is being installed
+    hello_from: float = 0.0  # monotonic: the startup screen began
     hello_until: float = 0.0  # monotonic: show the startup screen until then
     web_host: str = "matrix.local"  # address shown on the startup screen
     pi_model: Optional[str] = None  # e.g. "Raspberry Pi 4"; None on a PC

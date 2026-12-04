@@ -3,6 +3,7 @@ import { ChevronDownIcon, LifeBuoyIcon, SparklesIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Confirm, PageTitle, Row, StatusPill, type Tone } from "@/components/common"
+import { TrustCard } from "@/components/trust"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -23,6 +24,7 @@ export function SystemPage() {
           <UpdateCard />
         </div>
         <div className="grid gap-6">
+          <TrustCard />
           <AboutCard />
           <AccessCard />
         </div>
@@ -115,6 +117,17 @@ function DeviceCard() {
         </dl>
       </CardContent>
       <CardFooter className="flex-wrap gap-2">
+        <Button
+          variant="outline"
+          className="w-full"
+          onClick={() =>
+            api("POST", "/api/hello", { seconds: 20 })
+              .then(() => toast("Die Matrix zeigt 20 Sekunden lang ihren Startbildschirm"))
+              .catch(() => {})
+          }
+        >
+          Startbildschirm zeigen
+        </Button>
         {(["restart", "reboot", "poweroff"] as const).map((a) => (
           <Confirm key={a} title={SYS[a][0]} description={SYS[a][1]} action={a === "poweroff" ? "Ausschalten" : "Neu starten"} destructive={a === "poweroff"} onConfirm={() => run(a)}>
             <Button variant={a === "poweroff" ? "destructive" : "outline"} className="flex-1">

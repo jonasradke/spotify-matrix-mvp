@@ -92,6 +92,7 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
 
   if (!info) return <p className="text-sm text-muted-foreground">Lade…</p>
 
+  const shared = info.shared_app && !info.own_app
   const target = new URL(info.redirect_uri)
   const wrongHost = target.host !== location.host
 
@@ -102,7 +103,6 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
     }
     if (secret.trim()) p.spotify_client_secret = secret.trim()
     if (!p.spotify_client_id) return toast.error("Bitte die Client ID eintragen")
-    if (!p.spotify_client_secret && !c?.spotify_client_secret) return toast.error("Bitte das Client secret eintragen")
     try {
       await api("PATCH", "/api/credentials", p)
     } catch {
@@ -159,16 +159,25 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
     return (
       <div className="grid gap-4">
         {hostHint}
-        <p className="text-sm text-muted-foreground">Die Zugangsdaten sind gespeichert. Melde dich jetzt mit deinem Spotify-Konto an.</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild>
-            <a href="/spotify/login">Mit Spotify anmelden</a>
-          </Button>
-          <span className="flex-1" />
-          <Button variant="ghost" onClick={() => setEditing(true)}>
-            Zugangsdaten ändern
-          </Button>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {shared
+            ? "Melde dich mit deinem Spotify-Konto an. Danach zeigt die Matrix das Cover von dem, was du hörst."
+            : "Die Zugangsdaten sind gespeichert. Melde dich jetzt mit deinem Spotify-Konto an."}
+        </p>
+        <Button asChild size="lg" className="justify-self-start">
+          <a href="/spotify/login">
+            <SpotifyLogo className="size-5 [&_path]:fill-current" /> Mit Spotify anmelden
+          </a>
+        </Button>
+        {shared && (
+          <p className="text-sm text-muted-foreground">
+            Klappt die Anmeldung nicht? Dann muss dein Spotify-Konto erst für die Matrix freigeschaltet werden – schick dafür die
+            E-Mail-Adresse deines Spotify-Kontos an die Person, die dir die Matrix eingerichtet hat.
+          </p>
+        )}
+        <Button variant="link" className="h-auto justify-self-start px-0 text-muted-foreground" onClick={() => setEditing(true)}>
+          {shared ? "Eigene Spotify-App verwenden (für Entwickler)" : "Zugangsdaten ändern"}
+        </Button>
       </div>
     )
   }
@@ -215,13 +224,13 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
               />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="spSecret">Client secret</Label>
+              <Label htmlFor="spSecret">Client secret (optional)</Label>
               <Input
                 id="spSecret"
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder={c?.spotify_client_secret ? "•••••••• (gespeichert)" : "32 Zeichen"}
+                placeholder={c?.spotify_client_secret ? "•••••••• (gespeichert)" : "leer = Anmeldung mit PKCE"}
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
               />
@@ -235,6 +244,22 @@ export function SpotifySetup({ info, reload }: { info: SetupInfo | null; reload:
             {sp !== "unconfigured" && (
               <Button variant="ghost" onClick={() => setEditing(false)}>
                 Abbrechen
+              </Button>
+            )}
+            {info.shared_app && info.own_app && (
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  api("PATCH", "/api/credentials", { spotify_client_id: "", spotify_client_secret: "" })
+                    .then(() => {
+                      setEditing(false)
+                      reload()
+                      refresh()
+                    })
+                    .catch(() => {})
+                }
+              >
+                Gemeinsame App verwenden
               </Button>
             )}
           </div>
