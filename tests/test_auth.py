@@ -85,7 +85,7 @@ def test_routes_need_login(tmp_path, auth):
         cookie = r.headers["set-cookie"].lower()
         assert "httponly" in cookie and "samesite=lax" in cookie and "secure" in cookie
         assert c.get("/api/state").status_code == 200
-        assert "Live-Vorschau der Matrix" in c.get("/").text
+        assert '<div id="root">' in c.get("/").text
         # The test client opens ws:// and so drops the Secure cookie; browsers send it over wss://.
         session = {"cookie": f"{COOKIE}={c.cookies[COOKIE]}"}
         with c.websocket_connect("/ws/preview", headers=session) as ws:

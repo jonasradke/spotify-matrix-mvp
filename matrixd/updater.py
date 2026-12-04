@@ -90,6 +90,7 @@ class Updater:
         self.branch = branch
         self.available: Available | None = None
         self.check_error: str | None = None
+        self._news: dict[tuple[str, str], list[str]] = {}
 
     @property
     def request_file(self) -> Path:
@@ -148,6 +149,17 @@ class Updater:
             log.info("update check failed: %s", e)
             self.check_error = "GitHub nicht erreichbar"
         return self.available
+
+    async def changes_between(self, old: str, new: str) -> list[str]:
+        """First lines of the commit messages from ``old`` to ``new``, newest first."""
+        key = (old, new)
+        if key not in self._news:
+            r = await self.http.get(f"https://api.github.com/repos/{github_repo(self.app_dir)}/compare/{old}...{new}",
+                                    headers={"Accept": "application/vnd.github+json"})
+            r.raise_for_status()
+            commits = r.json().get("commits") or []
+            self._news[key] = [c["commit"]["message"].splitlines()[0] for c in reversed(commits)][:20]
+        return self._news[key]
 
     def request_install(self) -> None:
         """Ask the root update job to install the newest commit of the branch."""

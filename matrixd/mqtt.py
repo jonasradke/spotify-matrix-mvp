@@ -56,6 +56,7 @@ class MqttConfig:
     node_id: str = "matrix"
     discovery_prefix: str = "homeassistant"
     web_url: str = "https://matrix.local"
+    device_name: str = "Matrix"
 
     @property
     def base(self) -> str:
@@ -71,7 +72,7 @@ def discovery(cfg: MqttConfig) -> dict[str, dict]:
     b, node = cfg.base, cfg.node_id
     device = {
         "identifiers": [f"matrixd_{node}"],
-        "name": "Matrix",
+        "name": cfg.device_name,
         "manufacturer": "matrixd",
         "model": "LED-Matrix",
         "sw_version": __version__,
@@ -310,6 +311,8 @@ class MqttSupervisor:
         self._changed = asyncio.Event()
         self._stop = asyncio.Event()
         credentials.on_change(lambda old, new: self._changed.set() if _mqtt_fields(old) != _mqtt_fields(new) else None)
+        # a new device name is announced to Home Assistant by reconnecting
+        store.on_change(lambda old, new: self._changed.set() if old.system.name != new.system.name else None)
 
     @property
     def status(self) -> str:
@@ -329,7 +332,8 @@ class MqttSupervisor:
             task = None
             if c.mqtt_enabled and c.mqtt_host:
                 cfg = MqttConfig(c.mqtt_host, c.mqtt_port, c.mqtt_user or None, c.mqtt_password or None,
-                                 node_id=self.node_id, web_url=self.web_url)
+                                 node_id=self.node_id, web_url=self.web_url,
+                                 device_name=self.store.current.system.name)
                 self.bridge = MqttBridge(cfg, self.store, self.state, self.compositor)
                 task = asyncio.create_task(self.bridge.run())
             else:

@@ -12,6 +12,8 @@ Security model:
 from __future__ import annotations
 
 import asyncio
+import html as htmllib
+import mimetypes
 import subprocess
 import time
 from importlib.resources import files
@@ -29,7 +31,6 @@ from ..config import SettingsStore
 from ..display.driver import EmulatorDriver
 from ..state import AppState, Message
 
-STATIC = files("matrixd.web") / "static"
 
 
 class MessageIn(BaseModel):
@@ -61,8 +62,15 @@ SYSTEM_COMMANDS = {
 }
 
 
+# The web UI is a React app (frontend/), built on a PC into dist/ and committed:
+# the panel only serves these files.
+DIST = files("matrixd.web") / "dist"
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("text/javascript", ".js")
+
+
 def _page(name: str) -> str:
-    return (STATIC / name).read_text(encoding="utf-8")
+    return (DIST / name).read_text(encoding="utf-8")
 
 
 def create_app(
@@ -131,7 +139,18 @@ def create_app(
             auth.reload()  # the password may just have been set over SSH
         if auth is not None and not auth.configured:
             html = html.replace('data-mode="login"', 'data-mode="setup"', 1)
+        html = html.replace('data-name="Matrix"', f'data-name="{htmllib.escape(store.current.system.name)}"', 1)
         return HTMLResponse(html)
+
+    @app.get("/assets/{name}")
+    def asset(name: str) -> Response:
+        # file names carry a content hash, so they can be cached for good
+        f = DIST / "assets" / name
+        if "/" in name or "\\" in name or name.startswith(".") or not f.is_file():
+            raise HTTPException(404)
+        kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        return Response(f.read_bytes(), media_type=kind,
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
     @app.post("/setup")
     async def setup(request: Request):
@@ -326,6 +345,19 @@ def create_app(
             raise HTTPException(501, "Nicht verfügbar")
         await updater.check()
         return update_info()
+
+    @app.get("/api/update/news", dependencies=user)
+    async def update_news() -> dict:
+        """What the last update brought, for 'Neu in dieser Version'."""
+        last = updater.last_result() if updater else None
+        current = updater.current() if updater else None
+        if not last or last.get("state") != "ok" or not last.get("from") or not current                 or not current.startswith(last.get("to") or "-"):
+            return {"changes": [], "at": None}
+        try:
+            changes = await updater.changes_between(last["from"], last["to"])
+        except (httpx.HTTPError, KeyError, ValueError):
+            changes = []
+        return {"changes": changes, "at": last.get("at")}
 
     @app.post("/api/update/install", dependencies=user)
     def install_update() -> dict:

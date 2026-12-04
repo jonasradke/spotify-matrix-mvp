@@ -50,3 +50,43 @@ class UpdatingScreen(Screen):
             x = x0 + i * step
             draw.rectangle((x, top, x + size - 1, top + size - 1), fill=GREEN if i == lit else (40, 40, 40))
         return img
+
+
+class HelloScreen(Screen):
+    """After every start: the logo's dots light up one by one, then the web address
+    (scrolling if it is wider than the panel), so anyone knows where to go."""
+
+    ORDER = (0, 1, 2, 5, 8, 7, 6, 3, 4)  # around the edge, centre last
+
+    def render(self, ctx: RenderContext) -> Image.Image:
+        img = self.blank(ctx)
+        draw = ImageDraw.Draw(img)
+        k = ctx.scale
+        t = ctx.t - (ctx.state.hello_until - 12)  # seconds since start
+        dot, gap = 6 * k, 3 * k
+        size = 3 * dot + 2 * gap
+        x0, y0 = (ctx.width - size) // 2, 8 * k
+        lit = int(t / 0.12)
+        for n, i in enumerate(self.ORDER):
+            r, c = divmod(i, 3)
+            x, y = x0 + c * (dot + gap), y0 + r * (dot + gap)
+            on = n < lit
+            draw.rectangle((x, y, x + dot - 1, y + dot - 1), fill=GREEN if on else (24, 24, 24))
+        if t < 1.3:
+            return img
+        text = ctx.state.web_host.upper()
+        y = y0 + size + 10 * k
+        w = fonts.text_width(text, scale=k)
+        name, dot_, rest = text.partition(".")
+        lines = [name, dot_ + rest] if rest else [text]
+        if w <= ctx.width - 4 * k:
+            fonts.draw_centered(draw, ctx.width, y, text, WHITE, scale=k)
+        elif len(lines) == 2 and all(fonts.text_width(l, scale=k) <= ctx.width - 4 * k for l in lines):
+            y -= 3 * k  # e.g. MATRIX / .LOCAL
+            fonts.draw_centered(draw, ctx.width, y, lines[0], WHITE, scale=k)
+            fonts.draw_centered(draw, ctx.width, y + (fonts.HEIGHT + 3) * k, lines[1], GREY, scale=k)
+        else:
+            loop = w + 16 * k
+            x = ctx.width - int((t - 1.3) * 18 * k) % (loop + ctx.width)
+            fonts.draw_text(draw, (x, y), text, WHITE, scale=k)
+        return img

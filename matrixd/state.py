@@ -50,5 +50,7 @@ class AppState:
     spotify_status: str = "unlinked"  # unconfigured | unlinked | ok | error | relink
     pairing_code: Optional[str] = None  # set while no web password exists: shown on the panel
     updating: bool = False  # an update is being installed
+    hello_until: float = 0.0  # monotonic: show the startup screen until then
+    web_host: str = "matrix.local"  # address shown on the startup screen
     display_error: Optional[str] = None  # the LED panel is not running; web UI and preview still are
     extras: dict = field(default_factory=dict)

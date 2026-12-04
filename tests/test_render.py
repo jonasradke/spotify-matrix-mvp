@@ -111,7 +111,7 @@ def test_api_and_preview_stream(tmp_path):
         assert client.post("/api/message", json={"text": "x", "color": "red"}).status_code == 422
         assert client.post("/api/mode", json={"mode": "clock_date"}).status_code == 200
         assert state.force_mode == "clock_date"
-        assert "Live-Vorschau der Matrix" in client.get("/").text
+        assert '<div id="root">' in client.get("/").text
 
         preview.show(comp.render_frame(0.0), 100)
         with client.websocket_connect("/ws/preview") as ws:
@@ -146,3 +146,28 @@ def test_default_matrix_matches_panel():
 
     m = MatrixSettings()
     assert (m.width, m.height, m.hardware_mapping, m.parallel_reversed) == (128, 128, "regular", True)
+
+
+def test_built_assets_are_served(tmp_path):
+    """The React build must be complete: every file the pages link to is served."""
+    import re
+
+    from fastapi.testclient import TestClient
+
+    from matrixd.config import SettingsStore
+    from matrixd.display.driver import EmulatorDriver
+    from matrixd.state import AppState
+    from matrixd.web.server import create_app
+
+    app = create_app(SettingsStore(tmp_path / "s.json"), AppState(), EmulatorDriver(64, 64))
+    with TestClient(app) as c:
+        for page in ("/", "/login"):
+            html = c.get(page).text
+            links = re.findall(r'(?:src|href)="(/assets/[^"]+)"', html)
+            assert links, page
+            for link in links:
+                r = c.get(link)
+                assert r.status_code == 200, link
+                assert "immutable" in r.headers["cache-control"]
+        assert c.get("/assets/..%2Findex.html").status_code == 404
+        assert c.get("/icon.svg").status_code == 200

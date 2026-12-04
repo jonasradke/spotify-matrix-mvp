@@ -137,8 +137,18 @@ class MatrixSettings:
 BRANCH = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
 
 
+def _name(v: Any, default: str) -> str:
+    """A device name: printable, single spaces, at most 32 characters."""
+    if not isinstance(v, str):
+        return default
+    v = " ".join("".join(ch for ch in v if ch.isprintable()).split())[:32].strip()
+    return v or default
+
+
 @dataclass
 class SystemSettings:
+    name: str = "Matrix"  # shown in the browser, in Home Assistant and on the panel
+    onboarded: bool = False  # the guided first setup has been finished or skipped
     auto_update: bool = True  # install updates from GitHub every night
     update_hour: int = 4  # local hour for the nightly update
     branch: str = "main"  # GitHub branch to follow
@@ -148,6 +158,8 @@ class SystemSettings:
         x = cls()
         branch = d.get("branch")
         return cls(
+            name=_name(d.get("name"), x.name),
+            onboarded=_bool(d.get("onboarded"), x.onboarded),
             auto_update=_bool(d.get("auto_update"), x.auto_update),
             update_hour=_int(d.get("update_hour"), x.update_hour, 0, 23),
             branch=branch if isinstance(branch, str) and BRANCH.match(branch) and ".." not in branch else x.branch,

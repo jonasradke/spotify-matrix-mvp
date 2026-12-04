@@ -8,6 +8,7 @@ import os
 import signal
 import socket
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,6 +31,8 @@ from .updater import Updater
 from .web.server import create_app, create_redirect_app
 
 log = logging.getLogger("matrixd")
+
+HELLO_SECONDS = 12
 
 
 @dataclass
@@ -83,6 +86,8 @@ async def run(opts: Options) -> None:
     store = SettingsStore(opts.data_dir / "settings.json")  # read only until root is dropped
     state = AppState()
     host = web_host()
+    state.web_host = host
+    state.hello_until = time.monotonic() + HELLO_SECONDS  # logo and address after every start
 
     https = bool(opts.https_port and opts.certfile and opts.keyfile)
     # Bind every port while we still may be root: the matrix library drops privileges.
