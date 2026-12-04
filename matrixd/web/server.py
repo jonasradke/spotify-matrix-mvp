@@ -58,7 +58,7 @@ class PasswordIn(BaseModel):
 
 
 class HelloIn(BaseModel):
-    seconds: float = Field(default=20, gt=0, le=120)
+    seconds: float = Field(default=20, ge=0, le=120)  # 0 hides it
 
 
 class TestIn(BaseModel):
@@ -268,6 +268,9 @@ def create_app(
             "settings": store.current.to_dict(),
             "size": [preview.width, preview.height],
             "pi_model": state.pi_model,
+            # seconds the startup screen / test pattern still show (for the buttons)
+            "hello_left": round(max(0.0, state.hello_until - time.monotonic()), 1),
+            "test_left": round(max(0.0, state.test_until - time.monotonic()), 1),
             "tuning": state.tuning,
         }
 
@@ -342,13 +345,17 @@ def create_app(
     def show_hello(h: HelloIn) -> dict:
         """Show the startup screen (logo and address) again."""
         state.hello_from = time.monotonic()
-        state.hello_until = state.hello_from + h.seconds
+        state.hello_until = state.hello_from + h.seconds if h.seconds else 0.0
+        if h.seconds:
+            state.test_until = 0.0  # one at a time: the newest wins
         return {"ok": True}
 
     @app.post("/api/testpattern", dependencies=user)
     def test_pattern(h: TestIn) -> dict:
         """Show the test pattern for finding panel faults; seconds=0 ends it."""
         state.test_until = time.monotonic() + h.seconds if h.seconds else 0.0
+        if h.seconds:
+            state.hello_until = 0.0  # one at a time: the newest wins
         return {"ok": True}
 
     def setup_info() -> dict:

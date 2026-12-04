@@ -118,15 +118,15 @@ function DeviceCard() {
       </CardContent>
       <CardFooter className="flex-wrap gap-2">
         <Button
-          variant="outline"
+          variant={state.hello_left > 0 ? "secondary" : "outline"}
           className="w-full"
           onClick={() =>
-            api("POST", "/api/hello", { seconds: 20 })
-              .then(() => toast("Die Matrix zeigt 20 Sekunden lang ihren Startbildschirm"))
+            api("POST", "/api/hello", { seconds: state.hello_left > 0 ? 0 : 20 })
+              .then(refresh)
               .catch(() => {})
           }
         >
-          Startbildschirm zeigen
+          {state.hello_left > 0 ? `Startbildschirm ausblenden (${Math.ceil(state.hello_left)} s)` : "Startbildschirm zeigen"}
         </Button>
         {(["restart", "reboot", "poweroff"] as const).map((a) => (
           <Confirm key={a} title={SYS[a][0]} description={SYS[a][1]} action={a === "poweroff" ? "Ausschalten" : "Neu starten"} destructive={a === "poweroff"} onConfirm={() => run(a)}>

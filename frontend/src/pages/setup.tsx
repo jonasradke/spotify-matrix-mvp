@@ -64,7 +64,7 @@ const NUMBERS: [keyof MatrixSettings, string, number, number][] = [
 ]
 
 function PanelCard() {
-  const { state, restart } = useStore()
+  const { state, restart, refresh } = useStore()
   const [m, setM] = useState<MatrixSettings | null>(null)
   const [preset, setPreset] = useState("custom")
   const [open, setOpen] = useState(false)
@@ -189,14 +189,14 @@ function PanelCard() {
           <span className="text-sm text-muted-foreground">Die Matrix startet dafür kurz neu.</span>
         ) : (
           <Button
-            variant="ghost"
+            variant={state.test_left > 0 ? "secondary" : "ghost"}
             onClick={() =>
-              api("POST", "/api/testpattern", { seconds: 60 })
-                .then(() => toast("Testbild für 60 Sekunden: jedes Panel, obere und untere Hälfte, Rot/Grün/Blau"))
+              api("POST", "/api/testpattern", { seconds: state.test_left > 0 ? 0 : 60 })
+                .then(refresh)
                 .catch(() => {})
             }
           >
-            Testbild zeigen
+            {state.test_left > 0 ? `Testbild beenden (${Math.ceil(state.test_left)} s)` : "Testbild zeigen"}
           </Button>
         )}
         <Button variant={dirty ? "default" : "outline"} disabled={!dirty} onClick={apply}>

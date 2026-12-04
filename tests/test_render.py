@@ -173,3 +173,22 @@ def test_built_assets_are_served(tmp_path):
         for f in ("/icon.svg", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/sw.js"):
             assert c.get(f).status_code == 200, f
         assert c.get("/sw.js").headers["cache-control"] == "no-cache"
+
+
+def test_hello_and_test_pattern_replace_each_other(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from matrixd.config import SettingsStore
+    from matrixd.state import AppState
+    from matrixd.web.server import create_app
+
+    state = AppState()
+    app = create_app(SettingsStore(tmp_path / "s.json"), state, EmulatorDriver(64, 64))
+    with TestClient(app) as c:
+        c.post("/api/testpattern", json={"seconds": 60})
+        assert c.get("/api/state").json()["test_left"] > 0
+        c.post("/api/hello", json={"seconds": 20})
+        s = c.get("/api/state").json()
+        assert s["hello_left"] > 0 and s["test_left"] == 0
+        c.post("/api/hello", json={"seconds": 0})
+        assert c.get("/api/state").json()["hello_left"] == 0

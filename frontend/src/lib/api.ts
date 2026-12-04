@@ -36,6 +36,8 @@ export type AppState = {
   settings: Settings
   size: [number, number]
   pi_model: string | null
+  hello_left: number
+  test_left: number
   tuning: Partial<Record<keyof MatrixSettings, number>>
 }
 
