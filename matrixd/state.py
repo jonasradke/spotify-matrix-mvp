@@ -35,7 +35,35 @@ class Playback:
         return max(0, min(self.duration_ms, p)) if self.duration_ms else max(0, p)
 
 
-INFO_MAX_AGE = {"weather": 3 * 3600.0, "room": 30 * 60.0, "light": 30 * 60.0}  # older data is not shown
+@dataclass
+class Lyrics:
+    """Synced lyrics of one track: (start ms, line) sorted by time; empty = none found."""
+
+    track_id: str = ""
+    lines: list = field(default_factory=list)
+
+    def line_at(self, ms: int) -> tuple[int, str]:
+        """Index and text of the line sung at ``ms`` (-1, "" before the first)."""
+        idx = -1
+        for i, (start, _) in enumerate(self.lines):
+            if start > ms:
+                break
+            idx = i
+        return (idx, self.lines[idx][1]) if idx >= 0 else (-1, "")
+
+
+@dataclass
+class UpNext:
+    """The next song in the Spotify queue, while ``after`` (a track id) plays."""
+
+    after: str = ""
+    track: str = ""
+    artist: str = ""
+    art: Any = None  # small PIL image
+
+
+INFO_MAX_AGE = {"weather": 3 * 3600.0, "room": 30 * 60.0, "light": 30 * 60.0,
+                "place": 30 * 86400.0}  # older data is not shown
 
 
 @dataclass
@@ -45,17 +73,19 @@ class Info:
     weather: temp, condition (HA condition name), high, low, night (sun below the horizon)
     room:    temp, humidity, co2
     light:   lux (daylight reaching the room), room (room lights 0..1), for automatic brightness
+    place:   lat, lon of the home (sunrise for the automatic brightness, rain radar)
     Each part keeps the monotonic time it arrived; stale parts are not shown.
     """
 
     weather: dict = field(default_factory=dict)
     room: dict = field(default_factory=dict)
     light: dict = field(default_factory=dict)
+    place: dict = field(default_factory=dict)
     at: dict = field(default_factory=dict)  # part -> monotonic time received
 
     def update(self, data: dict, now: float) -> bool:
         changed = False
-        for part in ("weather", "room", "light"):
+        for part in ("weather", "room", "light", "place"):
             if part not in data:
                 continue
             value = data[part]
@@ -75,7 +105,8 @@ class Info:
 
 _INFO_FIELDS = {"weather": {"temp": float, "condition": str, "high": float, "low": float, "night": bool},
                 "room": {"temp": float, "humidity": float, "co2": float},
-                "light": {"lux": float, "room": float}}
+                "light": {"lux": float, "room": float},
+                "place": {"lat": float, "lon": float}}
 
 
 def _clean_info(part: str, value: dict) -> dict:
@@ -104,6 +135,9 @@ class AppState:
     playback: Optional[Playback] = None
     switched_off: bool = False  # the panel is switched off (web UI, Home Assistant light); not kept over a restart
     info: Info = field(default_factory=Info)  # weather and room climate from Home Assistant
+    lyrics: Optional[Lyrics] = None
+    up_next: Optional[UpNext] = None
+    rain: Any = None  # sources.rain.Rain: radar forecast for the next two hours
     auto_paused_until: float = 0.0  # wall time; automatic brightness waits after a change by hand
     spotify_status: str = "unlinked"  # unconfigured | unlinked | ok | error | relink
     pairing_code: Optional[str] = None  # set while no web password exists: shown on the panel

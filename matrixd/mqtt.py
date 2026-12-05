@@ -2,14 +2,18 @@
 
 Entities (device "Matrix"):
   light       on/off + brightness (off = dark, even while music plays)
-  select      Ohne Musik: Uhr / Uhr + Info / Dunkel (music always shows when it plays)
-  switch      Automatische Helligkeit, Fortschrittsbalken
+  select      Ohne Musik: Uhr / Uhr + Info / Ambient / Dunkel (music always shows when it plays)
+  switch      Automatische Helligkeit, Fortschrittsbalken, Songtext, Als Nächstes,
+              Bettlicht passt zur Musik
+  sensor      Musikfarbe: the cover's colour as #RRGGBB (attribute rgb), "" when no music
+              plays or "Bettlicht passt zur Musik" is off; Home Assistant colours the bed light
   sensors     Bildschirm, Titel, Künstler, Album, Spotify; binary sensor Musik läuft
   image       Cover (album art URL)
 
 Home Assistant sends weather and room climate for the "Uhr + Info" screen as JSON to
 ``<base>/info/set``: {"weather": {"temp", "condition", "high", "low", "night"},
-"room": {"temp", "humidity", "co2"}, "light": {"lux", "room"}}; a part may be left out.
+"room": {"temp", "humidity", "co2"}, "light": {"lux", "room"}, "place": {"lat", "lon"}};
+a part may be left out.
 "light" feeds the automatic brightness: lux = daylight reaching the room (outdoor light
 times how far the blinds are open), room = how bright the room lights are, 0..1.
 
@@ -20,6 +24,7 @@ and tested; ``MqttBridge`` only moves messages and reconnects.
 from __future__ import annotations
 
 import asyncio
+import colorsys
 import json
 import logging
 import re
@@ -36,8 +41,8 @@ log = logging.getLogger(__name__)
 
 PUBLISH_INTERVAL = 1.0
 
-IDLE_MODES = {"Uhr": "clock", "Uhr + Info": "clock_info", "Dunkel": "off"}
-SCREEN_NAMES = {"now_playing": "Musik", "clock": "Uhr", "clock_info": "Uhr + Info",
+IDLE_MODES = {"Uhr": "clock", "Uhr + Info": "clock_info", "Ambient": "ambient", "Dunkel": "off"}
+SCREEN_NAMES = {"now_playing": "Musik", "clock": "Uhr", "clock_info": "Uhr + Info", "ambient": "Ambient",
                 "off": "Aus",
                 "hello": "Startbildschirm", "test": "Testbild", "calibrate": "Panels angleichen",
                 "updating": "Update", "setup": "Einrichtung"}
@@ -98,6 +103,14 @@ def discovery(cfg: MqttConfig) -> dict[str, dict]:
             state_topic=f"{b}/idle/state", icon="mdi:clock-outline"),
         ent("switch", "auto_brightness", name="Automatische Helligkeit", command_topic=f"{b}/auto_brightness/set",
             state_topic=f"{b}/auto_brightness/state", icon="mdi:brightness-auto"),
+        ent("switch", "lyrics", name="Songtext", command_topic=f"{b}/lyrics/set",
+            state_topic=f"{b}/lyrics/state", icon="mdi:script-text-outline", entity_category="config"),
+        ent("switch", "up_next", name="Als Nächstes", command_topic=f"{b}/up_next/set",
+            state_topic=f"{b}/up_next/state", icon="mdi:playlist-play", entity_category="config"),
+        ent("switch", "bed_light", name="Bettlicht passt zur Musik", command_topic=f"{b}/bed_light/set",
+            state_topic=f"{b}/bed_light/state", icon="mdi:bed"),
+        ent("sensor", "music_color", name="Musikfarbe", state_topic=f"{b}/music_color/state",
+            json_attributes_topic=f"{b}/music_color/attributes", icon="mdi:palette"),
         ent("switch", "progress", name="Fortschrittsbalken", command_topic=f"{b}/progress/set",
             state_topic=f"{b}/progress/state", icon="mdi:progress-helper", entity_category="config"),
         ent("sensor", "screen", name="Bildschirm", state_topic=f"{b}/screen/state", icon="mdi:monitor"),
@@ -131,6 +144,10 @@ def snapshot(store: SettingsStore, state: AppState, screen: str | None, t: float
         "auto_brightness/state": "ON" if s.display.auto_brightness else "OFF",
         "idle/state": _name_of(IDLE_MODES, s.idle.mode),
         "progress/state": "ON" if s.display.show_progress else "OFF",
+        "lyrics/state": "ON" if s.display.lyrics else "OFF",
+        "up_next/state": "ON" if s.display.up_next else "OFF",
+        "bed_light/state": "ON" if s.display.bed_light else "OFF",
+        **_music_color(s, pb),
         "screen/state": SCREEN_NAMES.get(screen or "", screen or "unbekannt"),
         "track/state": (pb.track if pb else "") or "",
         "artist/state": (pb.artist if pb else "") or "",
@@ -139,6 +156,24 @@ def snapshot(store: SettingsStore, state: AppState, screen: str | None, t: float
         "playing/state": "ON" if pb and pb.is_playing else "OFF",
         "cover/url": (pb.art_url_large or pb.art_url) if pb else "",
     }
+
+
+def light_color(rgb: tuple[int, int, int]) -> tuple[int, int, int]:
+    """The cover's accent made fit for a lamp: full brightness, clearly coloured."""
+    h, sat, _ = colorsys.rgb_to_hsv(*(c / 255 for c in rgb))
+    r, g, b = colorsys.hsv_to_rgb(h, max(sat, 0.55) if sat > 0.08 else 0.0, 1.0)
+    return round(r * 255), round(g * 255), round(b * 255)
+
+
+def _music_color(s, pb) -> dict[str, str]:
+    if not s.display.bed_light or pb is None or not pb.is_playing or not pb.accent:
+        return {"music_color/state": "", "music_color/attributes": json.dumps({"rgb": None})}
+    rgb = light_color(pb.accent)
+    return {"music_color/state": "#%02X%02X%02X" % rgb, "music_color/attributes": json.dumps({"rgb": list(rgb)})}
+
+
+_SWITCHES = {"auto_brightness/set": "auto_brightness", "progress/set": "show_progress", "lyrics/set": "lyrics",
+             "up_next/set": "up_next", "bed_light/set": "bed_light"}
 
 
 def handle_command(suffix: str, payload: str, store: SettingsStore, state: AppState,
@@ -171,11 +206,8 @@ def handle_command(suffix: str, payload: str, store: SettingsStore, state: AppSt
     if suffix == "idle/set" and payload in IDLE_MODES:
         store.update({"idle": {"mode": IDLE_MODES[payload]}})
         return True
-    if suffix == "auto_brightness/set" and payload in ("ON", "OFF"):
-        store.update({"display": {"auto_brightness": payload == "ON"}})
-        return True
-    if suffix == "progress/set" and payload in ("ON", "OFF"):
-        store.update({"display": {"show_progress": payload == "ON"}})
+    if suffix in _SWITCHES and payload in ("ON", "OFF"):
+        store.update({"display": {_SWITCHES[suffix]: payload == "ON"}})
         return True
     return False
 

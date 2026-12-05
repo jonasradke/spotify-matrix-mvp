@@ -242,6 +242,8 @@ const IDLE_HINT: Record<IdleMode, string> = {
   clock: "Läuft Musik, zeigt die Matrix das Cover – sonst die Uhr.",
   clock_info:
     "Läuft Musik, zeigt die Matrix das Cover – sonst Uhr, Wetter und Raumklima.",
+  ambient:
+    "Läuft Musik, zeigt die Matrix das Cover – sonst ruhige, bewegte Muster.",
   off: "Läuft Musik, zeigt die Matrix das Cover – sonst bleibt sie dunkel.",
 };
 

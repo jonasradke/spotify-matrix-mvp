@@ -18,6 +18,7 @@ import html as htmllib
 import mimetypes
 import subprocess
 import time
+from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
 from typing import Callable
@@ -33,6 +34,7 @@ from .. import spotify_app as spotify_app_module
 from ..auth import COOKIE, SESSION_DAYS, Auth, LoginLimiter, Pairing
 from ..config import SettingsStore
 from ..display.driver import EmulatorDriver
+from ..sources.rain import describe, where
 from ..sources.spotify import SpotifyAuthError
 from ..state import AppState
 
@@ -288,6 +290,8 @@ def create_app(
             "ha": bool(mqtt and mqtt.status == "Verbunden"),
             "info": {part: state.info.fresh(part, time.monotonic()) for part in ("weather", "room")},
             "auto": _auto_state(),
+            "rain": {"place": where(store.current, state, time.monotonic()) is not None,
+                     "text": describe(state.rain, datetime.now().astimezone(), time.monotonic())},
             "spotify": state.spotify_status,
             "settings": store.current.to_dict(),
             "size": [preview.width, preview.height],

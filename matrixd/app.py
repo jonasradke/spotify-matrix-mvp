@@ -32,6 +32,8 @@ from .sources.spotify import SpotifyClient, SpotifySource, TokenStore
 from .mqtt import MqttSupervisor
 from .state import AppState
 from .updater import Updater
+from .sources.extras import MusicExtras
+from .sources.rain import RainSource
 from .web.server import create_app, create_redirect_app
 
 log = logging.getLogger("matrixd")
@@ -144,6 +146,8 @@ async def run(opts: Options) -> None:
     spotify = SpotifyClient(*spotify_app(credentials.current), redirect_uri(),
                             tokens=TokenStore(opts.data_dir / "spotify_token.json"), http=http)
     spotify_source = SpotifySource(spotify, state, ArtCache(http, (preview.width, preview.height)))
+    extras = MusicExtras(store, state, http, spotify, thumb=max(13, preview.width // 5))
+    rain = RainSource(store, state, http)
 
     def on_credentials(old, new) -> None:
         spotify.client_id, spotify.client_secret = spotify_app(new)
@@ -178,6 +182,8 @@ async def run(opts: Options) -> None:
         watchdog.start()
         compositor.stop()
         spotify_source.stop()
+        extras.stop()
+        rain.stop()
         mqtt.stop()
         for srv, _ in servers:
             srv.should_exit = True
@@ -220,7 +226,7 @@ async def run(opts: Options) -> None:
     log.info("matrixd running: %s, %s", "emulator" if opts.emulator else "hardware",
              f"https://{opts.host}:{opts.https_port}" if https else f"http://{opts.host}:{opts.port}")
     try:
-        await asyncio.gather(compositor.run(), spotify_source.run(), mqtt.run(),
+        await asyncio.gather(compositor.run(), spotify_source.run(), extras.run(), rain.run(), mqtt.run(),
                              watch_system(state, auth, pairing, updater, opts.data_dir / "update-running", stopping),
                              *(srv.serve(sockets=[sock]) for srv, sock in servers))
     finally:

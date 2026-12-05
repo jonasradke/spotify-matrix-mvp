@@ -5,7 +5,7 @@ Inputs, best first:
      (outdoor light times how far the blinds are open) and ``room`` = how bright the room
      lights are, 0..1.
   2. Without Home Assistant: the sun's height for the time and place (settings
-     system.latitude/longitude, else central Germany), dimmed by the weather condition when
+     system.latitude/longitude, else the place Home Assistant sends, else central Germany), dimmed by the weather condition when
      Home Assistant sends one.
 The brighter of daylight and room light wins, between display.auto_min and auto_max.
 Changing the brightness by hand pauses the automatic for an hour.
@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from .config import SettingsStore
+from .sources.rain import where
 from .state import AppState
 
 PAUSE_S = 3600.0  # a brightness set by hand holds this long
@@ -85,9 +86,7 @@ def compute(settings, state: AppState, now: datetime, mono: float) -> Reading:
     if "lux" in light:
         lux, source = float(light["lux"]), "ha"
     else:
-        lat, lon = settings.system.latitude, settings.system.longitude
-        if lat is None or lon is None:
-            lat, lon = DEFAULT_PLACE
+        lat, lon = where(settings, state, mono) or DEFAULT_PLACE
         el = sun_elevation(lat, lon, now)
         weather = state.info.fresh("weather", mono)
         factor = WEATHER_FACTOR.get(str(weather.get("condition", "")), 1.0) if weather else 1.0

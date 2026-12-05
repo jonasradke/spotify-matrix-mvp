@@ -114,8 +114,32 @@ class Font:
 def family(name: str) -> dict[str, Font]:
     """All sizes of a family, smallest capitals first."""
     raw = json.loads((_DATA / f"{name}.json").read_text(encoding="utf-8"))
-    fonts = [Font(f"{name}/{size}", f["w"], f["h"], f["ascent"], f["glyphs"]) for size, f in raw.items()]
+    fonts = [Font(f"{name}/{size}", f["w"], f["h"], f["ascent"], _fill_umlauts(f["glyphs"], f["w"]))
+             for size, f in raw.items()]
     return {f.name.split("/", 1)[1]: f for f in sorted(fonts, key=lambda f: (f.cap, f.w))}
+
+
+_UMLAUTS = {"ä": "a", "ö": "o", "ü": "u", "Ä": "A", "Ö": "O", "Ü": "U", "ß": "s"}
+
+
+def _fill_umlauts(glyphs: dict, w: int) -> dict:
+    """Some small sizes have blank umlauts and degree signs: build umlauts from the base letter
+    plus two dots (lowercase, where there is room above), else use the plain letter."""
+    glyphs = dict(glyphs)
+    for ch, base in _UMLAUTS.items():
+        rows = glyphs.get(ch)
+        if rows is not None and any(rows) or base not in glyphs:
+            continue
+        new = list(glyphs[base])
+        ink = [i for i, r in enumerate(new) if r]
+        if ch.islower() and ch != "ß" and ink and ink[0] >= 2:
+            cols = [x for x in range(w) if any(r >> (w - 1 - x) & 1 for r in new)]
+            new[ink[0] - 2] |= (1 << (w - 1 - cols[0])) | (1 << (w - 1 - cols[-1]))
+        glyphs[ch] = new
+    if "°" in glyphs and not any(glyphs["°"]) and w >= 3:  # blank degree sign: a small ring at the top
+        ring = [0b010, 0b101, 0b010]
+        glyphs["°"] = [ring[i] << (w - 3) if i < 3 else 0 for i in range(len(glyphs["°"]))]
+    return glyphs
 
 
 def _all(fam: str | None) -> list[Font]:

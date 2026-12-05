@@ -22,7 +22,8 @@ FONT_FAMILIES = tuple(_FONTS)
 
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-IDLE_MODES = ("off", "clock", "clock_info")
+IDLE_MODES = ("off", "clock", "clock_info", "ambient")
+AMBIENT_STYLES = ("lava", "stars", "life")
 _IDLE_RENAMED = {"clock_date": "clock_info"}  # older settings files
 HARDWARE_MAPPINGS = ("adafruit-hat-pwm", "adafruit-hat", "regular", "regular-pi1")
 
@@ -95,6 +96,9 @@ class DisplaySettings:
     progress_color: str = "#1ED760"
     progress_use_accent: bool = False  # use the album's accent colour instead
     font: str = "modern"  # one of fonts.FAMILIES
+    lyrics: bool = False  # current line of the song under the cover (synced lyrics from lrclib.net)
+    up_next: bool = False  # the next song fades in during the last seconds of a song
+    bed_light: bool = False  # Home Assistant colours the bed light like the cover (sensor "Musikfarbe")
     # Per-panel colour correction, [red, green, blue] in percent (40..100), panels counted
     # left to right, top to bottom. Panels from different batches differ in brightness and
     # tint; the brighter ones are turned down to match. Empty = no correction.
@@ -112,14 +116,19 @@ class DisplaySettings:
             progress_color=_color(d.get("progress_color"), x.progress_color),
             progress_use_accent=_bool(d.get("progress_use_accent"), x.progress_use_accent),
             font=_choice(d.get("font"), x.font, FONT_FAMILIES),
+            lyrics=_bool(d.get("lyrics"), x.lyrics),
+            up_next=_bool(d.get("up_next"), x.up_next),
+            bed_light=_bool(d.get("bed_light"), x.bed_light),
             panel_gains=_gains(d.get("panel_gains")),
         )
 
 
 @dataclass
 class IdleSettings:
-    mode: str = "clock"  # off | clock | clock_info (clock with date, weather and room climate)
+    mode: str = "clock"  # off | clock | clock_info (clock with date, weather and room climate) | ambient
     color: str = "#1ED760"
+    ambient: str = "lava"  # lava | stars | life
+    rain: bool = True  # rain warning on "Uhr + Info" (DWD radar, needs the place)
     # Idle screen is hidden between quiet_start and quiet_end. Equal = disabled.
     quiet_start: str = "00:00"
     quiet_end: str = "00:00"
@@ -130,6 +139,8 @@ class IdleSettings:
         return cls(
             mode=_choice(_IDLE_RENAMED.get(d.get("mode"), d.get("mode")), x.mode, IDLE_MODES),
             color=_color(d.get("color"), x.color),
+            ambient=_choice(d.get("ambient"), x.ambient, AMBIENT_STYLES),
+            rain=_bool(d.get("rain"), x.rain),
             quiet_start=_time(d.get("quiet_start"), x.quiet_start),
             quiet_end=_time(d.get("quiet_end"), x.quiet_end),
         )

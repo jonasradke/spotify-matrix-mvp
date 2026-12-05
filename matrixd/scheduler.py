@@ -11,7 +11,8 @@ from datetime import datetime
 from .config import Settings
 from .state import AppState
 
-SCREEN_KEYS = ("updating", "setup", "calibrate", "test", "hello", "now_playing", "clock", "clock_info", "off")
+SCREEN_KEYS = ("updating", "setup", "calibrate", "test", "hello", "now_playing", "clock", "clock_info", "ambient",
+               "off")
 PAUSE_GRACE_S = 2.0  # stay on the cover this long after pausing (no clock flash when skipping)
 
 

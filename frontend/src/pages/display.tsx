@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import {
+  AMBIENT_OPTIONS,
   FONTS,
   IDLE_OPTIONS,
   patchSettings,
@@ -121,11 +122,48 @@ export function DisplayPage() {
                 </div>
               </Row>
             )}
+            <Row
+              label="Songtext"
+              htmlFor="lyrics"
+              hint="Die Zeile, die gerade gesungen wird, unten im Bild. Texte von lrclib.net."
+            >
+              <Switch
+                id="lyrics"
+                checked={d.lyrics}
+                onCheckedChange={(v) => save({ display: { lyrics: v } })}
+              />
+            </Row>
+            <Row
+              label="Als Nächstes"
+              htmlFor="upNext"
+              hint="In den letzten 10 Sekunden eines Songs: der nächste aus der Warteschlange."
+            >
+              <Switch
+                id="upNext"
+                checked={d.up_next}
+                onCheckedChange={(v) => save({ display: { up_next: v } })}
+              />
+            </Row>
+            <Row
+              label="Bettlicht passt zur Musik"
+              htmlFor="bedLight"
+              hint={
+                state.ha
+                  ? "Home Assistant färbt das Bettlicht in der Farbe des Covers, solange Musik läuft."
+                  : "Braucht Home Assistant: es färbt das Bettlicht in der Farbe des Covers."
+              }
+            >
+              <Switch
+                id="bedLight"
+                checked={d.bed_light}
+                onCheckedChange={(v) => save({ display: { bed_light: v } })}
+              />
+            </Row>
           </Section>
 
           <Section
             title="Ohne Musik"
-            description="Was die Matrix zeigt, wenn nichts läuft. Uhr + Info zeigt unter der Uhr das Datum, das Wetter und das Raumklima."
+            description="Was die Matrix zeigt, wenn nichts läuft. Uhr + Info zeigt unter der Uhr das Datum, das Wetter, Regen und das Raumklima; Ambient zeigt ruhige, bewegte Muster."
           >
             <Segmented
               label="Ohne Musik"
@@ -136,8 +174,37 @@ export function DisplayPage() {
             {i.mode === "clock_info" && (
               <InfoStatus info={state.info} ha={state.ha} />
             )}
+            {i.mode === "clock_info" && (
+              <Row
+                label="Regenwarnung"
+                htmlFor="rain"
+                hint={
+                  !i.rain
+                    ? "Regenradar des Deutschen Wetterdienstes: auf 1 km und 5 Minuten genau, 2 Stunden voraus."
+                    : !state.rain.place
+                      ? "Braucht den Standort: unter Helligkeit „Standort übernehmen“ oder von Home Assistant."
+                      : (state.rain.text ?? "Lädt das Regenradar…")
+                }
+              >
+                <Switch
+                  id="rain"
+                  checked={i.rain}
+                  onCheckedChange={(v) => save({ idle: { rain: v } })}
+                />
+              </Row>
+            )}
+            {i.mode === "ambient" && (
+              <Row label="Muster">
+                <Segmented
+                  label="Muster"
+                  value={i.ambient}
+                  options={AMBIENT_OPTIONS}
+                  onChange={(v) => save({ idle: { ambient: v } })}
+                />
+              </Row>
+            )}
             {i.mode !== "off" && (
-              <Row label="Farbe der Uhr">
+              <Row label={i.mode === "ambient" ? "Farbe" : "Farbe der Uhr"}>
                 <ColorSwatch
                   value={i.color}
                   label="Farbe der Uhr"

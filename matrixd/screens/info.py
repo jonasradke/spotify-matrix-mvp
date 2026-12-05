@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw
 from .. import fonts
 from .base import IDLE_FPS, MOTION_FPS, Crossfade, RenderContext, Screen, dim, hex_rgb
 from .clock import TICK_FADE_S, WEEKDAYS_DE, time_font
+from ..sources.rain import MAX_AGE_S as RAIN_MAX_AGE
 
 # 9x9 pixel icons, drawn k times larger. Letters are colours (see _INK), "." is dark.
 _ICONS = {
@@ -163,6 +164,7 @@ _CONDITIONS = {
 CO2_OK, CO2_HIGH = 1000, 1500  # ppm: green below OK, amber until HIGH, then red and "Lüften"
 _CO2_COLORS = ((0, 200, 90), (255, 170, 0), (255, 50, 40))
 _TEXT = (225, 225, 225)
+_RAIN = (110, 175, 255)
 _SUB = (130, 130, 130)
 
 
@@ -212,6 +214,9 @@ class InfoScreen(Screen):
             if "high" in w and "low" in w:
                 side = f"{fmt_temp(w['high'])[:-1]}/{fmt_temp(w['low'])[:-1]}"
             out.append((weather_icon(w), {}, fmt_temp(w["temp"]), side))
+        rain = self.rain_row(ctx)
+        if rain:
+            out.append(rain)
         r = ctx.state.info.fresh("room", ctx.t)
         if "temp" in r or "co2" in r:
             level = co2_level(r["co2"]) if "co2" in r else 0
@@ -220,6 +225,25 @@ class InfoScreen(Screen):
             side = "Lüften" if level == 2 else (f"{int(round(r['humidity']))}%" if "humidity" in r else "")
             out.append(("house", ink, main, side))
         return out
+
+    @staticmethod
+    def rain_row(ctx: RenderContext) -> tuple | None:
+        """Rain icon and when: "in 20 min" / "ab 14:30" (+ "bis 15:10"), or "bis 15:10" while it rains."""
+        rain = ctx.state.rain
+        if not ctx.settings.idle.rain or rain is None or ctx.t - rain.at > RAIN_MAX_AGE:
+            return None
+        now = ctx.now.astimezone()
+        r = rain.summary(now)
+        if r is None:
+            return None
+        icon = "pour" if r["heavy"] else "rain"
+        until = f"bis {r['end'].astimezone(now.tzinfo):%H:%M}" if r["end"] else ""
+        if r["now"]:
+            return icon, {"text": _RAIN}, until or ("Starkregen" if r["heavy"] else "Regen"), ""
+        minutes = (r["start"] - now).total_seconds() / 60
+        when = "gleich" if minutes < 3 else (f"in {round(minutes / 5) * 5} min" if minutes < 60
+                                              else f"ab {r['start'].astimezone(now.tzinfo):%H:%M}")
+        return icon, {"text": _RAIN}, when, until
 
     def render(self, ctx: RenderContext) -> Image.Image:
         rows = self.rows(ctx)
@@ -239,8 +263,9 @@ class InfoScreen(Screen):
         # a line whose side value does not fit even in the smallest size drops it
         avail = W - 6 * k - icon - 3 * k
         if rows:
-            row_font = min((fonts.fit(f"{m}  {s}" if s else m, avail, fonts.get(k).cap) for _, _, m, s in rows),
-                           key=lambda f: f.cap)
+            # the rain row's "bis 15:10" is a bonus: it never makes the other rows smaller
+            row_font = min((fonts.fit(f"{m}  {s}" if s and n not in ("rain", "pour") else m, avail, fonts.get(k).cap)
+                            for n, _, m, s in rows), key=lambda f: f.cap)
             rows = [(n, ink, m, s if not s or fonts.text_width(f"{m}  {s}", font=row_font) <= avail else "")
                     for n, ink, m, s in rows]
         else:
@@ -274,7 +299,7 @@ class InfoScreen(Screen):
         x = (W - total) // 2
         draw_icon(draw, x, y, name, k, ink)
         ty = y + (icon - f.cap) // 2
-        fonts.draw_text(draw, (x + icon + 3 * k, ty), main, _TEXT, font=f)
+        fonts.draw_text(draw, (x + icon + 3 * k, ty), main, (ink or {}).get("text", _TEXT), font=f)
         if side:
             side_color = _CO2_COLORS[2] if side == "Lüften" else _SUB
             fonts.draw_text(draw, (x + total - side_w, ty), side, side_color, font=f)

@@ -231,6 +231,14 @@ class SpotifyClient:
         r.raise_for_status()  # before the empty-body check: a 429 has no body either
         return r.json() if r.content else None
 
+    async def queue(self) -> dict | None:
+        """The user's queue: {"currently_playing": item, "queue": [items]}."""
+        r = await self._request("GET", "/me/player/queue")
+        if r.status_code == 204:
+            return None
+        r.raise_for_status()
+        return r.json() if r.content else None
+
     async def command(self, cmd: str) -> None:
         routes = {
             "play": ("PUT", "/me/player/play"),

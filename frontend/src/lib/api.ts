@@ -35,11 +35,16 @@ export type Settings = {
     progress_color: string;
     progress_use_accent: boolean;
     font: FontFamily;
+    lyrics: boolean;
+    up_next: boolean;
+    bed_light: boolean;
     panel_gains: number[][];
   };
   idle: {
     mode: IdleMode;
     color: string;
+    ambient: AmbientStyle;
+    rain: boolean;
     quiet_start: string;
     quiet_end: string;
   };
@@ -66,7 +71,14 @@ export type AutoState =
       paused_left: number;
     };
 
-export type IdleMode = "off" | "clock" | "clock_info";
+export type IdleMode = "off" | "clock" | "clock_info" | "ambient";
+export type AmbientStyle = "lava" | "stars" | "life";
+
+export const AMBIENT_OPTIONS = [
+  ["lava", "Lava"],
+  ["stars", "Sterne"],
+  ["life", "Leben"],
+] as const;
 
 /** Weather and room climate from Home Assistant; a part is empty when it is missing or old. */
 export type Info = {
@@ -84,6 +96,7 @@ export type Info = {
 export const IDLE_OPTIONS = [
   ["clock", "Uhr"],
   ["clock_info", "Uhr + Info"],
+  ["ambient", "Ambient"],
   ["off", "Dunkel"],
 ] as const;
 
@@ -100,6 +113,8 @@ export type AppState = {
   ha: boolean;
   info: Info;
   auto: AutoState;
+  /** rain warning: is the place known, and the forecast in words (null = none yet) */
+  rain: { place: boolean; text: string | null };
   spotify: SpotifyStatus;
   settings: Settings;
   size: [number, number];

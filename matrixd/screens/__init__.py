@@ -1,3 +1,4 @@
+from .ambient import AmbientScreen
 from .base import RenderContext, Screen
 from .clock import ClockScreen
 from .info import InfoScreen
@@ -11,6 +12,7 @@ def default_screens() -> dict[str, Screen]:
         "off": OffScreen(),
         "clock": ClockScreen(),
         "clock_info": InfoScreen(),
+        "ambient": AmbientScreen(),
         "now_playing": NowPlayingScreen(),
         "setup": SetupScreen(),
         "hello": HelloScreen(),
