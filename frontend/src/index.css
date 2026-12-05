@@ -136,7 +136,8 @@
     @apply font-sans;
     }
 }
-html { color-scheme: dark; }
+/* the scrollbar's space is always kept: content arriving never pushes the page sideways */
+html { color-scheme: dark; scrollbar-gutter: stable; }
 body { min-height: 100svh; }
 .tabular { font-variant-numeric: tabular-nums; }
 /* figures (brightness, times, sizes): a monospace, like the panel's own digits */

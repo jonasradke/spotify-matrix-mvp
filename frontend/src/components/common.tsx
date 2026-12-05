@@ -167,12 +167,29 @@ export function Confirm({
 }
 
 /** Label on the left, control on the right. */
-export function Row({ label, hint, htmlFor, children }: { label: string; hint?: string; htmlFor?: string; children: ReactNode }) {
+export function Row({
+  label,
+  hint,
+  hintLines,
+  htmlFor,
+  children,
+}: {
+  label: string
+  hint?: string
+  /** keep room for this many hint lines (for hints that change on their own) */
+  hintLines?: number
+  htmlFor?: string
+  children: ReactNode
+}) {
   return (
     <div className="flex items-center justify-between gap-4">
       <div className="grid gap-0.5">
         <Label htmlFor={htmlFor}>{label}</Label>
-        {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+        {(hint || hintLines) && (
+          <p className="text-sm text-muted-foreground" style={hintLines ? { minHeight: `${hintLines * 1.25}rem` } : undefined}>
+            {hint}
+          </p>
+        )}
       </div>
       {children}
     </div>

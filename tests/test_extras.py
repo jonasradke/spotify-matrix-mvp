@@ -52,21 +52,27 @@ def _playing(progress, art=True):
 def test_lyrics_and_up_next_overlays():
     fonts.use("modern")
     st = AppState()
-    st.lyrics = Lyrics("a", [(0, "Hallo Welt")])
+    st.lyrics = Lyrics("a", [(29000, "Hallo Welt")])
     st.up_next = UpNext("a", "Next song", "Someone", None)
     plain = Settings.from_dict({"display": {"show_progress": False}})
     both = Settings.from_dict({"display": {"show_progress": False, "lyrics": True, "up_next": True}})
     st.playback = _playing(30000)
-    base = NowPlayingScreen().render(RenderContext(64, 64, datetime.now(), 1.0, plain, st))
-    with_lyrics = NowPlayingScreen().render(RenderContext(64, 64, datetime.now(), 1.0, both, st))
+    def settled(settings, t0):
+        screen, img = NowPlayingScreen(), None
+        for i in range(12):  # lyrics fade in: look once they are there
+            img = screen.render(RenderContext(64, 64, datetime.now(), t0 + i / 10, settings, st))
+        return img
+
+    base = settled(plain, 1.0)
+    with_lyrics = settled(both, 1.0)
     assert base.getpixel((32, 10)) == with_lyrics.getpixel((32, 10))  # the cover stays
     assert base.crop((0, 44, 64, 64)).tobytes() != with_lyrics.crop((0, 44, 64, 64)).tobytes()
     # last 10 s: the next song replaces the lyrics
     st.playback = _playing(175000)
-    nxt = NowPlayingScreen().render(RenderContext(64, 64, datetime.now(), 5.0, both, st))
+    nxt = settled(both, 5.0)
     assert nxt.crop((0, 40, 64, 64)).tobytes() != with_lyrics.crop((0, 40, 64, 64)).tobytes()
     st.up_next = UpNext("other-track", "Next song", "Someone", None)  # stale: belongs to another song
-    stale = NowPlayingScreen().render(RenderContext(64, 64, datetime.now(), 5.0, both, st))
+    stale = settled(both, 5.0)
     assert stale.crop((0, 40, 64, 64)).tobytes() != nxt.crop((0, 40, 64, 64)).tobytes()
 
 

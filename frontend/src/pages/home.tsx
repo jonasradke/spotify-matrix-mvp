@@ -388,7 +388,7 @@ function BrightnessBlock() {
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-medium" id="briLabel">
           Helligkeit{" "}
-          <span className="figure ml-1 text-muted-foreground">{value} %</span>
+          <span className="figure ml-1 inline-block w-[5ch] text-muted-foreground">{value} %</span>
         </h2>
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           Automatisch
@@ -416,7 +416,11 @@ function BrightnessBlock() {
         />
         <SunIcon className="size-4 shrink-0 text-muted-foreground" />
       </div>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {/* always there and two lines high: switching or a changing countdown moves nothing */}
+      <p className="min-h-8 text-xs text-muted-foreground">
+        {hint ??
+          "Fest eingestellt. Mit „Automatisch“ folgt sie Tageslicht und Raumlicht."}
+      </p>
     </div>
   );
 }

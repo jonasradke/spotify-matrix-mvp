@@ -187,7 +187,7 @@ def test_pause_keeps_grace_timer(tmp_path):
     t[0] = 14.0
     fake.playback = player(is_playing=False)
     run(src.poll_once())
-    assert state.playback.is_playing is False and state.playback.last_playing == 10.0
+    assert state.playback.is_playing is False and abs(state.playback.last_playing - 10.025) < 1e-9  # stamped at sending
 
 
 def test_accent_color_ignores_black_and_white():

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MinusIcon, PlusIcon } from "lucide-react";
 
 import {
   ColorSwatch,
@@ -8,6 +9,7 @@ import {
   Segmented,
 } from "@/components/common";
 import { LivePreview } from "@/components/preview";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -62,6 +64,57 @@ function InfoStatus({ info, ha }: { info: Info; ha: boolean }) {
         {room ?? <span className="text-muted-foreground">{missing}</span>}
       </p>
     </div>
+  );
+}
+
+/** Lyrics timing: earlier for speakers with a delay (Bluetooth), in 0.1 s steps. */
+function LyricsOffset({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  const [local, setLocal] = useState<number | null>(null);
+  const v = local ?? value;
+  const step = (d: number) => {
+    const next = Math.max(-3000, Math.min(3000, v + d));
+    setLocal(next);
+    onChange(next);
+  };
+  const text =
+    v === 0
+      ? "genau"
+      : `${(Math.abs(v) / 1000).toLocaleString("de-DE", { minimumFractionDigits: 1 })} s ${v > 0 ? "früher" : "später"}`;
+  return (
+    <Row
+      label="Songtext-Timing"
+      hint="Mit Bluetooth-Boxen kommt der Ton später: dann den Text später stellen."
+    >
+      <div className="flex items-center gap-1">
+        {/* a timeline: earlier on the left, later on the right */}
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Text 0,1 s früher"
+          onClick={() => step(100)}
+        >
+          <MinusIcon /> früher
+        </Button>
+        {/* fixed width: the buttons do not move when the text changes */}
+        <span className="figure w-24 text-center text-sm tabular-nums">
+          {text}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Text 0,1 s später"
+          onClick={() => step(-100)}
+        >
+          später <PlusIcon />
+        </Button>
+      </div>
+    </Row>
   );
 }
 
@@ -133,6 +186,12 @@ export function DisplayPage() {
                 onCheckedChange={(v) => save({ display: { lyrics: v } })}
               />
             </Row>
+            {d.lyrics && (
+              <LyricsOffset
+                value={d.lyrics_offset}
+                onChange={(v) => save({ display: { lyrics_offset: v } })}
+              />
+            )}
             <Row
               label="Als Nächstes"
               htmlFor="upNext"
@@ -178,6 +237,7 @@ export function DisplayPage() {
               <Row
                 label="Regenwarnung"
                 htmlFor="rain"
+                hintLines={2}
                 hint={
                   !i.rain
                     ? "Regenradar des Deutschen Wetterdienstes: auf 1 km und 5 Minuten genau, 2 Stunden voraus."

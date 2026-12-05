@@ -44,6 +44,7 @@ POLL_IDLE = 5.0
 ACTIVE_WINDOW = 15 * 60.0
 POLL_MAX_BACKOFF = 120.0
 TRACK_END_MARGIN = 0.6
+REQUEST_ARRIVAL_S = 0.025  # how long a request takes to reach Spotify (half a typical round trip)
 
 
 class SpotifyAuthError(Exception):
@@ -328,6 +329,7 @@ class SpotifySource:
             self.state.spotify_status = "unlinked"
             self.state.playback = None
             return 3600
+        sent = self.clock()
         try:
             data = await self.client.current_playback()
         except SpotifyAuthError:
@@ -349,7 +351,9 @@ class SpotifySource:
         self._errors = 0
         self.state.spotify_status = "ok"
         t = self.clock()
-        new = parse_playback(data, t, max(self.art.size))
+        # Spotify's progress_ms is the position when the request reached it (measured on the
+        # Pi: request sent + ~25 ms, independent of the round trip), not when the answer came
+        new = parse_playback(data, sent + REQUEST_ARRIVAL_S, max(self.art.size))
         old = self.state.playback
         if new is not None:
             if old is not None:

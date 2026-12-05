@@ -97,6 +97,7 @@ class DisplaySettings:
     progress_use_accent: bool = False  # use the album's accent colour instead
     font: str = "modern"  # one of fonts.FAMILIES
     lyrics: bool = False  # current line of the song under the cover (synced lyrics from lrclib.net)
+    lyrics_offset: int = 0  # ms; positive = text earlier (for speakers with delay, e.g. Bluetooth)
     up_next: bool = False  # the next song fades in during the last seconds of a song
     bed_light: bool = False  # Home Assistant colours the bed light like the cover (sensor "Musikfarbe")
     # Per-panel colour correction, [red, green, blue] in percent (40..100), panels counted
@@ -117,6 +118,7 @@ class DisplaySettings:
             progress_use_accent=_bool(d.get("progress_use_accent"), x.progress_use_accent),
             font=_choice(d.get("font"), x.font, FONT_FAMILIES),
             lyrics=_bool(d.get("lyrics"), x.lyrics),
+            lyrics_offset=_int(d.get("lyrics_offset"), x.lyrics_offset, -3000, 3000),
             up_next=_bool(d.get("up_next"), x.up_next),
             bed_light=_bool(d.get("bed_light"), x.bed_light),
             panel_gains=_gains(d.get("panel_gains")),

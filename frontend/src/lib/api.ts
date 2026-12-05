@@ -36,6 +36,7 @@ export type Settings = {
     progress_use_accent: boolean;
     font: FontFamily;
     lyrics: boolean;
+    lyrics_offset: number;
     up_next: boolean;
     bed_light: boolean;
     panel_gains: number[][];

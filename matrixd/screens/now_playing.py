@@ -3,6 +3,7 @@ from PIL import Image, ImageDraw, ImageEnhance
 from .. import fonts
 from .base import IDLE_FPS, MOTION_FPS, Crossfade, RenderContext, Screen, approach, hex_rgb
 from ..scheduler import PAUSE_GRACE_S
+from .lyrics import LyricsOverlay
 from .text import wrap
 
 ART_FADE_S = 0.8  # crossfade between covers
@@ -12,9 +13,6 @@ DIM_UP = 2.0  # back to full quickly on resume
 PROGRESS_STEPS = 8  # shades of the bar's last pixel: smooth, but only ~6 panel updates/s
 UP_NEXT_S = 10.0  # the next song shows during the last seconds of a song
 UP_NEXT_FADE_S = 0.8
-LYRICS_LEAD_MS = 250  # show a line a moment early: it reads as on time
-LYRICS_FADE_S = 0.3
-LYRICS_ROWS = 3  # at most this many text rows over the cover
 BAND_DARK = 0.3  # the cover behind text keeps this much of its brightness
 
 
@@ -25,8 +23,7 @@ class NowPlayingScreen(Screen):
         self._fade = Crossfade(ART_FADE_S)
         self._dim = 1.0
         self._last_t: float | None = None
-        self._line: tuple = ("", -1, 0)  # (track, line index, part) on screen
-        self._line_since = 0.0
+        self._lyrics = LyricsOverlay()
 
     def _base(self, ctx: RenderContext) -> tuple[str, Image.Image]:
         pb = ctx.state.playback
@@ -51,7 +48,7 @@ class NowPlayingScreen(Screen):
         pb = ctx.state.playback
         target = PAUSE_DIM if pb is not None and not pb.is_playing else 1.0
         moving = self._fade.active or abs(self._dim - target) > 1e-3
-        moving = moving or ctx.t - self._line_since < LYRICS_FADE_S or self._up_next_alpha(ctx) not in (0.0, 1.0)
+        moving = moving or self._lyrics.busy(ctx.t) or self._up_next_alpha(ctx) not in (0.0, 1.0)
         return MOTION_FPS if moving else IDLE_FPS
 
     def render(self, ctx: RenderContext) -> Image.Image:
@@ -73,7 +70,8 @@ class NowPlayingScreen(Screen):
             if nxt > 0:
                 self._draw_up_next(frame, ctx, nxt)
             elif display.lyrics:
-                self._draw_lyrics(frame, ctx)
+                bar = ctx.scale if display.show_progress and pb.duration_ms > 0 else 0
+                self._lyrics.draw(frame, ctx, ctx.height - bar - ctx.scale)
         if pb is not None and display.show_progress and pb.duration_ms > 0:
             color = pb.accent if (display.progress_use_accent and pb.accent) else hex_rgb(display.progress_color)
             self._draw_progress(frame, pb.progress_at(ctx.t) / pb.duration_ms, color, ctx.scale)
@@ -122,40 +120,6 @@ class NowPlayingScreen(Screen):
         region.paste(card, (0, 0), Image.composite(mask, black, lit))
         frame.paste(region, (0, top))
 
-    # --- lyrics -------------------------------------------------------------------------------
-
-    def _draw_lyrics(self, frame: Image.Image, ctx: RenderContext) -> None:
-        pb, lyr = ctx.state.playback, ctx.state.lyrics
-        if lyr is None or lyr.track_id != pb.track_id or not lyr.lines:
-            return
-        ms = pb.progress_at(ctx.t) + LYRICS_LEAD_MS
-        idx, text = lyr.line_at(ms)
-        if not text:
-            self._line = (pb.track_id, idx, 0)
-            return
-        k, W, H = ctx.scale, ctx.width, ctx.height
-        f, rows = _lyrics_font(text, W - 4 * k, k)
-        lines = rows[:LYRICS_ROWS]
-        if len(rows) > LYRICS_ROWS:  # a very long line: show it in parts over the time it is sung
-            start = lyr.lines[idx][0]
-            end = lyr.lines[idx + 1][0] if idx + 1 < len(lyr.lines) else start + 6000
-            pages = [rows[i:i + LYRICS_ROWS] for i in range(0, len(rows), LYRICS_ROWS)]
-            page = min(len(pages) - 1, int((ms - start) / max(1, end - start) * len(pages)))
-            lines = pages[page]
-        else:
-            page = 0
-        if (pb.track_id, idx, page) != self._line:
-            self._line, self._line_since = (pb.track_id, idx, page), ctx.t
-        gap = f.line_height - f.cap
-        band = len(lines) * f.line_height - gap + 4 * k
-        top = H - k * int(ctx.settings.display.show_progress) - band
-        _darken(frame, top, band, BAND_DARK)
-        a = min(1.0, (ctx.t - self._line_since) / LYRICS_FADE_S)
-        color = tuple(int(c * a) for c in (255, 255, 255))
-        draw = ImageDraw.Draw(frame)
-        for i, line in enumerate(lines):
-            fonts.draw_centered(draw, W, top + 2 * k + i * f.line_height, line, color, font=f)
-
     @staticmethod
     def _draw_progress(img: Image.Image, fraction: float, color: tuple[int, int, int], thickness: int = 1) -> None:
         w = img.width
@@ -184,15 +148,3 @@ def _clip(text: str, width: int, f) -> str:
     while text and fonts.text_width(text + "..", font=f) > width:
         text = text[:-1]
     return text.rstrip() + ".."
-
-
-def _lyrics_font(text: str, width: int, k: int):
-    """The largest font (capitals up to 6 px on 64 px, 9 px on 128 px) in which the line takes
-    at most two rows, else the smallest; returns all rows (the caller pages through them)."""
-    sizes = sorted(fonts.family(fonts.active()).values(), key=lambda f: f.cap)
-    fitting = [f for f in sizes if f.cap <= (6 if k == 1 else 9)] or sizes[:1]
-    for f in reversed(fitting):
-        lines = wrap(text, width, f)
-        if len(lines) <= 2:
-            return f, lines
-    return fitting[0], wrap(text, width, fitting[0])
