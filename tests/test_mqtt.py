@@ -18,7 +18,9 @@ def test_discovery_payloads():
     ids = [c["unique_id"] for c in d.values()]
     assert len(ids) == len(set(ids)) == 11
     assert all(c["device"]["identifiers"] == ["matrixd_matrix"] for c in d.values())
-    assert d["homeassistant/select/matrix/mode/config"]["options"] == ["Automatisch", "Uhr", "Uhr + Datum", "Aus"]
+    assert "homeassistant/select/matrix/mode/config" not in d  # one on/off and one idle choice
+    assert "homeassistant/select/matrix/mode/config" in retired_topics(MqttConfig("h"))
+    assert d["homeassistant/select/matrix/idle/config"]["options"] == ["Uhr", "Uhr + Info", "Dunkel"]
     json.dumps(d)  # serialisable
     assert MqttConfig.node_from_hostname("Matrix-Zero") == "matrix_zero"
 
@@ -26,22 +28,19 @@ def test_discovery_payloads():
 def test_light_commands(tmp_path):
     store, state = setup(tmp_path)
     assert handle_command("light/set", '{"state": "OFF"}', store, state)
-    assert state.force_mode == "off"
+    assert state.switched_off
     assert json.loads(snapshot(store, state, "off", 0)["light/state"])["state"] == "OFF"
     assert handle_command("light/set", '{"state": "ON", "brightness": 40}', store, state)
-    assert state.force_mode is None and store.current.display.brightness == 40
-    state.force_mode = "clock"  # ON must not override a chosen mode
-    handle_command("light/set", '{"state": "ON"}', store, state)
-    assert state.force_mode == "clock"
+    assert not state.switched_off and store.current.display.brightness == 40
     assert not handle_command("light/set", '{"state": "ON", "brightness": "viel"}', store, state)
 
 
 def test_select_and_switch(tmp_path):
     store, state = setup(tmp_path)
-    assert handle_command("mode/set", "Uhr + Datum", store, state) and state.force_mode == "clock_date"
-    assert snapshot(store, state, None, 0)["mode/state"] == "Uhr + Datum"
-    assert not handle_command("mode/set", "Disco", store, state)
-    assert handle_command("idle/set", "Aus", store, state) and store.current.idle.mode == "off"
+    assert not handle_command("mode/set", "Uhr", store, state)  # the mode select is gone
+    assert handle_command("idle/set", "Uhr + Info", store, state) and store.current.idle.mode == "clock_info"
+    assert snapshot(store, state, None, 0)["idle/state"] == "Uhr + Info"
+    assert handle_command("idle/set", "Dunkel", store, state) and store.current.idle.mode == "off"
     assert handle_command("progress/set", "OFF", store, state) and not store.current.display.show_progress
 
 
@@ -64,3 +63,16 @@ def test_snapshot_playback(tmp_path):
     s = snapshot(store, state, "now_playing", 0)
     assert (s["track/state"], s["artist/state"], s["cover/url"], s["playing/state"]) == ("Song", "Band", "big", "ON")
     assert s["screen/state"] == "Musik" and s["spotify/state"] == "Verbunden"
+
+
+def test_info_from_home_assistant(tmp_path):
+    store, state = setup(tmp_path)
+    payload = json.dumps({"weather": {"temp": "3.4", "condition": "rainy", "high": 6, "low": None, "x": 1},
+                          "room": {"temp": 21.26, "humidity": 44, "co2": "unavailable"}})
+    assert handle_command("info/set", payload, store, state, now=lambda: 100.0)
+    assert state.info.fresh("weather", 100.0) == {"temp": 3.4, "condition": "rainy", "high": 6.0}
+    assert state.info.fresh("room", 100.0) == {"temp": 21.26, "humidity": 44.0}
+    assert state.info.fresh("room", 100.0 + 31 * 60) == {}  # stale room data is not shown
+    assert handle_command("info/set", '{"room": {}}', store, state, now=lambda: 200.0)
+    assert state.info.fresh("room", 200.0) == {} and state.info.fresh("weather", 200.0)  # parts are separate
+    assert not handle_command("info/set", "kaputt", store, state)

@@ -41,10 +41,11 @@ def test_store_persists_and_notifies(tmp_path):
     store = SettingsStore(path)
     seen = []
     store.on_change(lambda old, new: seen.append((old.idle.mode, new.idle.mode)))
-    store.update({"idle": {"mode": "clock_date"}})
-    assert json.loads(path.read_text())["idle"]["mode"] == "clock_date"
-    assert SettingsStore(path).current.idle.mode == "clock_date"
-    assert seen == [("clock", "clock_date")]
+    store.update({"idle": {"mode": "clock_info"}})
+    assert json.loads(path.read_text())["idle"]["mode"] == "clock_info"
+    assert SettingsStore(path).current.idle.mode == "clock_info"
+    assert seen == [("clock", "clock_info")]
+
     assert not list(tmp_path.glob(".settings-*"))  # no temp files left behind
 
 
@@ -54,3 +55,6 @@ def test_corrupt_file_is_set_aside(tmp_path):
     store = SettingsStore(path)
     assert store.current == Settings()
     assert (tmp_path / "settings.corrupt.json").exists()
+
+def test_old_clock_date_becomes_clock_info():
+    assert Settings.from_dict({"idle": {"mode": "clock_date"}}).idle.mode == "clock_info"

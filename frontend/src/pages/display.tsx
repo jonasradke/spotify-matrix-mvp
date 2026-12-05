@@ -1,44 +1,104 @@
-import { useState } from "react"
+import { useState } from "react";
 
-import { ColorSwatch, PageTitle, Row, Section, Segmented } from "@/components/common"
-import { LivePreview } from "@/components/preview"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { Switch } from "@/components/ui/switch"
-import { FONTS, patchSettings, type DeepPartial, type FontFamily, type Settings } from "@/lib/api"
-import { useStore } from "@/lib/store"
-import { cn } from "@/lib/utils"
+import {
+  ColorSwatch,
+  PageTitle,
+  Row,
+  Section,
+  Segmented,
+} from "@/components/common";
+import { LivePreview } from "@/components/preview";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Switch } from "@/components/ui/switch";
+import {
+  FONTS,
+  IDLE_OPTIONS,
+  patchSettings,
+  type DeepPartial,
+  type FontFamily,
+  type Info,
+  type Settings,
+} from "@/lib/api";
+import { useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
-const IDLE = [
-  ["clock", "Uhr"],
-  ["clock_date", "Uhr + Datum"],
-  ["off", "Dunkel"],
-] as const
+/** Weather and room climate as one line each, or what is missing. */
+function InfoStatus({ info, ha }: { info: Info; ha: boolean }) {
+  const w = info.weather;
+  const r = info.room;
+  const num = (v: number, d = 0) =>
+    v.toLocaleString("de-DE", {
+      maximumFractionDigits: d,
+      minimumFractionDigits: d,
+    });
+  const weather =
+    w.temp !== undefined
+      ? `${num(w.temp)}°${w.high !== undefined && w.low !== undefined ? ` · ${num(w.high)}/${num(w.low)}°` : ""}`
+      : null;
+  const room =
+    r.temp !== undefined || r.co2 !== undefined
+      ? [
+          r.temp !== undefined && `${num(r.temp, 1)}°`,
+          r.humidity !== undefined && `${num(r.humidity)} %`,
+          r.co2 !== undefined && `CO₂ ${num(r.co2)} ppm`,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : null;
+  const missing = ha
+    ? "Keine Daten von Home Assistant"
+    : "Kommt von Home Assistant (nicht verbunden)";
+  return (
+    <div className="grid gap-1 text-sm">
+      <p>
+        <span className="text-muted-foreground">Wetter: </span>
+        {weather ?? <span className="text-muted-foreground">{missing}</span>}
+      </p>
+      <p>
+        <span className="text-muted-foreground">Raum: </span>
+        {room ?? <span className="text-muted-foreground">{missing}</span>}
+      </p>
+    </div>
+  );
+}
 
 /** How the Matrix looks. Every control saves itself; the preview beside it shows the result. */
 export function DisplayPage() {
-  const { state, refresh } = useStore()
-  const [lastQuiet, setLastQuiet] = useState({ start: "22:00", end: "07:00" })
-  if (!state) return null
-  const { display: d, idle: i } = state.settings
+  const { state, refresh } = useStore();
+  const [lastQuiet, setLastQuiet] = useState({ start: "22:00", end: "07:00" });
+  if (!state) return null;
+  const { display: d, idle: i } = state.settings;
   const save = (p: DeepPartial<Settings>) =>
     patchSettings(p)
       .then(refresh)
-      .catch(() => {})
-  const quietOn = i.quiet_start !== i.quiet_end
+      .catch(() => {});
+  const quietOn = i.quiet_start !== i.quiet_end;
 
   return (
     <>
-      <PageTitle description="Wie die Matrix aussieht. Änderungen gelten sofort.">Anzeige</PageTitle>
+      <PageTitle description="Wie die Matrix aussieht. Änderungen gelten sofort.">
+        Anzeige
+      </PageTitle>
       <div className="grid items-start gap-10 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div>
-          <Section title="Musik" description="Das Cover füllt die Matrix, darunter läuft der Fortschritt des Songs.">
+          <Section
+            title="Musik"
+            description="Das Cover füllt die Matrix, darunter läuft der Fortschritt des Songs."
+          >
             <Row label="Fortschrittsbalken" htmlFor="showProg">
-              <Switch id="showProg" checked={d.show_progress} onCheckedChange={(v) => save({ display: { show_progress: v } })} />
+              <Switch
+                id="showProg"
+                checked={d.show_progress}
+                onCheckedChange={(v) => save({ display: { show_progress: v } })}
+              />
             </Row>
             {d.show_progress && (
-              <Row label="Farbe des Balkens" hint={d.progress_use_accent ? "Passend zum Cover" : undefined}>
+              <Row
+                label="Farbe des Balkens"
+                hint={d.progress_use_accent ? "Passend zum Cover" : undefined}
+              >
                 <div className="flex items-center gap-3">
                   <Segmented
                     label="Farbe des Balkens"
@@ -47,7 +107,9 @@ export function DisplayPage() {
                       ["cover", "Cover"],
                       ["own", "Eigene"],
                     ]}
-                    onChange={(v) => save({ display: { progress_use_accent: v === "cover" } })}
+                    onChange={(v) =>
+                      save({ display: { progress_use_accent: v === "cover" } })
+                    }
                   />
                   {!d.progress_use_accent && (
                     <ColorSwatch
@@ -61,21 +123,41 @@ export function DisplayPage() {
             )}
           </Section>
 
-          <Section title="Ohne Musik" description="Was die Matrix zeigt, wenn nichts läuft.">
-            <Segmented label="Ohne Musik" value={i.mode} options={IDLE} onChange={(v) => save({ idle: { mode: v } })} />
+          <Section
+            title="Ohne Musik"
+            description="Was die Matrix zeigt, wenn nichts läuft. Uhr + Info zeigt unter der Uhr das Datum, das Wetter und das Raumklima."
+          >
+            <Segmented
+              label="Ohne Musik"
+              value={i.mode}
+              options={IDLE_OPTIONS}
+              onChange={(v) => save({ idle: { mode: v } })}
+            />
+            {i.mode === "clock_info" && (
+              <InfoStatus info={state.info} ha={state.ha} />
+            )}
             {i.mode !== "off" && (
               <Row label="Farbe der Uhr">
-                <ColorSwatch value={i.color} label="Farbe der Uhr" onChange={(v) => save({ idle: { color: v } })} />
+                <ColorSwatch
+                  value={i.color}
+                  label="Farbe der Uhr"
+                  onChange={(v) => save({ idle: { color: v } })}
+                />
               </Row>
             )}
           </Section>
 
-          <Section title="Schrift" description="Für Uhr, Datum und Text. Die Bilder zeigen sie so, wie sie auf den LEDs aussieht.">
+          <Section
+            title="Schrift"
+            description="Für Uhr, Datum und Text. Die Bilder zeigen sie so, wie sie auf den LEDs aussieht."
+          >
             <RadioGroup
               aria-label="Schrift"
               className="grid grid-cols-2 gap-3 sm:grid-cols-4"
               value={d.font}
-              onValueChange={(v) => save({ display: { font: v as FontFamily } })}
+              onValueChange={(v) =>
+                save({ display: { font: v as FontFamily } })
+              }
             >
               {FONTS.map((f) => (
                 <Label
@@ -83,10 +165,15 @@ export function DisplayPage() {
                   htmlFor={`font-${f.id}`}
                   className={cn(
                     "flex cursor-pointer flex-col items-stretch gap-2 rounded-xl p-1.5 font-normal ring-1 ring-border transition-shadow hover:ring-input",
-                    d.font === f.id && "ring-2 ring-foreground hover:ring-foreground",
+                    d.font === f.id &&
+                      "ring-2 ring-foreground hover:ring-foreground",
                   )}
                 >
-                  <RadioGroupItem id={`font-${f.id}`} value={f.id} className="sr-only" />
+                  <RadioGroupItem
+                    id={`font-${f.id}`}
+                    value={f.id}
+                    className="sr-only"
+                  />
                   <img
                     src={`/api/fonts/${f.id}.png`}
                     alt=""
@@ -94,7 +181,12 @@ export function DisplayPage() {
                     height={64}
                     className="aspect-square w-full rounded-lg bg-black [image-rendering:pixelated]"
                   />
-                  <span className={cn("pb-1 text-center text-sm", d.font === f.id ? "font-medium" : "text-muted-foreground")}>
+                  <span
+                    className={cn(
+                      "pb-1 text-center text-sm",
+                      d.font === f.id ? "font-medium" : "text-muted-foreground",
+                    )}
+                  >
                     {f.name}
                   </span>
                 </Label>
@@ -102,49 +194,91 @@ export function DisplayPage() {
             </RadioGroup>
           </Section>
 
-          <Section title="Nachtruhe" description="Nachts bleibt die Matrix dunkel. Läuft Musik, wird sie trotzdem gezeigt.">
-            <Row label="Nachts ausschalten" htmlFor="quietOn">
-              <Switch
-                id="quietOn"
-                checked={quietOn}
-                onCheckedChange={(v) => {
-                  if (!v) setLastQuiet({ start: i.quiet_start, end: i.quiet_end })
-                  save({
-                    idle: v ? { quiet_start: lastQuiet.start, quiet_end: lastQuiet.end } : { quiet_start: "00:00", quiet_end: "00:00" },
-                  })
-                }}
-              />
-            </Row>
-            {quietOn && (
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="qStart">Von</Label>
-                  <Input
-                    id="qStart"
-                    type="time"
-                    className="figure"
-                    defaultValue={i.quiet_start}
-                    key={`s${i.quiet_start}`}
-                    onBlur={(e) => e.target.value && e.target.value !== i.quiet_start && save({ idle: { quiet_start: e.target.value } })}
-                  />
+          {state.ha ? (
+            <Section
+              title="Nachtruhe"
+              description="Home Assistant ist verbunden und schaltet die Matrix aus, wenn du schläfst (Nicht stören)."
+            >
+              {quietOn && (
+                <p className="text-sm text-muted-foreground">
+                  Zusätzlich ist die Matrix von {i.quiet_start} bis{" "}
+                  {i.quiet_end} Uhr dunkel.{" "}
+                  <button
+                    type="button"
+                    className="underline underline-offset-4"
+                    onClick={() =>
+                      save({
+                        idle: { quiet_start: "00:00", quiet_end: "00:00" },
+                      })
+                    }
+                  >
+                    Abschalten
+                  </button>
+                </p>
+              )}
+            </Section>
+          ) : (
+            <Section
+              title="Nachtruhe"
+              description="Nachts bleibt die Matrix dunkel. Läuft Musik, wird sie trotzdem gezeigt."
+            >
+              <Row label="Nachts ausschalten" htmlFor="quietOn">
+                <Switch
+                  id="quietOn"
+                  checked={quietOn}
+                  onCheckedChange={(v) => {
+                    if (!v)
+                      setLastQuiet({ start: i.quiet_start, end: i.quiet_end });
+                    save({
+                      idle: v
+                        ? {
+                            quiet_start: lastQuiet.start,
+                            quiet_end: lastQuiet.end,
+                          }
+                        : { quiet_start: "00:00", quiet_end: "00:00" },
+                    });
+                  }}
+                />
+              </Row>
+              {quietOn && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="qStart">Von</Label>
+                    <Input
+                      id="qStart"
+                      type="time"
+                      className="figure"
+                      defaultValue={i.quiet_start}
+                      key={`s${i.quiet_start}`}
+                      onBlur={(e) =>
+                        e.target.value &&
+                        e.target.value !== i.quiet_start &&
+                        save({ idle: { quiet_start: e.target.value } })
+                      }
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="qEnd">Bis</Label>
+                    <Input
+                      id="qEnd"
+                      type="time"
+                      className="figure"
+                      defaultValue={i.quiet_end}
+                      key={`e${i.quiet_end}`}
+                      onBlur={(e) =>
+                        e.target.value &&
+                        e.target.value !== i.quiet_end &&
+                        save({ idle: { quiet_end: e.target.value } })
+                      }
+                    />
+                  </div>
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="qEnd">Bis</Label>
-                  <Input
-                    id="qEnd"
-                    type="time"
-                    className="figure"
-                    defaultValue={i.quiet_end}
-                    key={`e${i.quiet_end}`}
-                    onBlur={(e) => e.target.value && e.target.value !== i.quiet_end && save({ idle: { quiet_end: e.target.value } })}
-                  />
-                </div>
-              </div>
-            )}
-          </Section>
+              )}
+            </Section>
+          )}
         </div>
         <LivePreview className="sticky top-24 hidden xl:grid" />
       </div>
     </>
-  )
+  );
 }

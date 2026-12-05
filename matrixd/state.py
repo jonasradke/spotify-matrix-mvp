@@ -35,10 +35,76 @@ class Playback:
         return max(0, min(self.duration_ms, p)) if self.duration_ms else max(0, p)
 
 
+INFO_MAX_AGE = {"weather": 3 * 3600.0, "room": 30 * 60.0, "light": 30 * 60.0}  # older data is not shown
+
+
+@dataclass
+class Info:
+    """Weather outside and the room climate, sent by Home Assistant (MQTT ``info/set``).
+
+    weather: temp, condition (HA condition name), high, low, night (sun below the horizon)
+    room:    temp, humidity, co2
+    light:   lux (daylight reaching the room), room (room lights 0..1), for automatic brightness
+    Each part keeps the monotonic time it arrived; stale parts are not shown.
+    """
+
+    weather: dict = field(default_factory=dict)
+    room: dict = field(default_factory=dict)
+    light: dict = field(default_factory=dict)
+    at: dict = field(default_factory=dict)  # part -> monotonic time received
+
+    def update(self, data: dict, now: float) -> bool:
+        changed = False
+        for part in ("weather", "room", "light"):
+            if part not in data:
+                continue
+            value = data[part]
+            clean = _clean_info(part, value) if isinstance(value, dict) else {}
+            setattr(self, part, clean)
+            self.at[part] = now
+            changed = True
+        return changed
+
+    def fresh(self, part: str, now: float) -> dict:
+        """The part if it is recent and not empty, else {}."""
+        data = getattr(self, part)
+        if not data or now - self.at.get(part, -1e18) > INFO_MAX_AGE[part]:
+            return {}
+        return data
+
+
+_INFO_FIELDS = {"weather": {"temp": float, "condition": str, "high": float, "low": float, "night": bool},
+                "room": {"temp": float, "humidity": float, "co2": float},
+                "light": {"lux": float, "room": float}}
+
+
+def _clean_info(part: str, value: dict) -> dict:
+    out = {}
+    for key, kind in _INFO_FIELDS[part].items():
+        v = value.get(key)
+        if v is None or v == "":
+            continue
+        try:
+            if kind is bool:
+                v = v is True or str(v).lower() in ("1", "true", "on", "yes")
+            elif kind is float:
+                v = float(v)
+                if v != v or abs(v) > 1_000_000:  # NaN or nonsense
+                    continue
+            else:
+                v = str(v)[:40]
+        except (TypeError, ValueError):
+            continue
+        out[key] = v
+    return out
+
+
 @dataclass
 class AppState:
     playback: Optional[Playback] = None
-    force_mode: Optional[str] = None  # e.g. HA select; None = automatic
+    switched_off: bool = False  # the panel is switched off (web UI, Home Assistant light); not kept over a restart
+    info: Info = field(default_factory=Info)  # weather and room climate from Home Assistant
+    auto_paused_until: float = 0.0  # wall time; automatic brightness waits after a change by hand
     spotify_status: str = "unlinked"  # unconfigured | unlinked | ok | error | relink
     pairing_code: Optional[str] = None  # set while no web password exists: shown on the panel
     updating: bool = False  # an update is being installed

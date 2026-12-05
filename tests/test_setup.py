@@ -190,7 +190,7 @@ def test_legacy_import(tmp_path):
     assert done == ["settings", "spotify keys", "spotify login", "certificate"]
     s = SettingsStore(data / "settings.json").current
     assert (s.display.brightness, s.display.show_progress, s.display.progress_color) == (55, True, "#FF0000")
-    assert (s.idle.mode, s.idle.quiet_start, s.idle.quiet_end) == ("clock_date", "23:00", "07:00")
+    assert (s.idle.mode, s.idle.quiet_start, s.idle.quiet_end) == ("clock_info", "23:00", "07:00")
     m = s.matrix
     assert (m.width, m.height, m.hardware_mapping, m.parallel_reversed, m.gpio_slowdown) == (64, 64, "adafruit-hat-pwm", False, 2)
     assert json.loads((data / "spotify_token.json").read_text())["refresh_token"] == "RT"

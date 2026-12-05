@@ -55,11 +55,31 @@ def test_clock_is_centered_and_fits(tmp_path):
     assert abs(t - (64 - b)) <= 1  # vertically centered
 
 
-def test_clock_date_shows_german_weekday(tmp_path):
+def test_info_without_data_is_clock_and_date(tmp_path):
     store = SettingsStore(tmp_path / "s.json")
-    img = default_screens()["clock_date"].render(ctx(store))
+    img = default_screens()["clock_info"].render(ctx(store))
     l, t, r, b = bbox(img)
     assert l >= 0 and r <= 64 and lit(img) > 100
+
+
+def test_info_shows_weather_and_room(tmp_path):
+    from matrixd.screens.info import InfoScreen
+
+    store = SettingsStore(tmp_path / "s.json")
+    for size in (64, 128):
+        st = AppState()
+        bare = InfoScreen().render(RenderContext(size, size, NOW, 0.0, store.current, st))
+        st.info.update({"weather": {"temp": -12.4, "condition": "lightning-rainy", "high": -10, "low": -15},
+                        "room": {"temp": 21.3, "humidity": 45, "co2": 1700}}, 0.0)
+        c = RenderContext(size, size, NOW, 0.0, store.current, st)
+        scr = InfoScreen()
+        assert len(scr.rows(c)) == 2 and scr.rows(c)[1][3] == "Lüften"  # high CO2: open the window
+        img = scr.render(c)
+        l, t, r, b = img.getbbox()
+        assert l >= 0 and r <= size and t >= 0 and b <= size
+        low = (0, size * 2 // 3, size, size)  # the info lines sit in the lower third
+        assert lit(img.crop(low)) > lit(bare.crop(low))
+        assert (255, 50, 40) in set(pixels(img))  # the red CO2 warning
 
 
 def test_off_is_black(tmp_path):
@@ -79,7 +99,7 @@ def test_compositor_crossfades(tmp_path):
     state = AppState()
     comp = Compositor(EmulatorDriver(), store, state, default_screens(), clock=lambda: NOW)
     clock = comp.render_frame(0.0)
-    state.force_mode = "off"
+    state.switched_off = True
     start = comp.render_frame(0.1)  # fade starts here (still shows the clock)
     mid = comp.render_frame(0.1 + FADE_SECONDS / 2)
     end = comp.render_frame(0.1 + FADE_SECONDS + 0.01)
@@ -109,8 +129,9 @@ def test_api_and_preview_stream(tmp_path):
         assert client.get("/health").json()["ok"] is True
         assert client.patch("/api/settings", json={"display": {"brightness": 33}}).json()["display"]["brightness"] == 33
         assert client.post("/api/message", json={"text": "Hallo"}).status_code in (404, 405)
-        assert client.post("/api/mode", json={"mode": "clock_date"}).status_code == 200
-        assert state.force_mode == "clock_date"
+        assert client.post("/api/power", json={"on": False}).status_code == 200
+        assert state.switched_off and client.get("/api/state").json()["on"] is False
+        assert client.post("/api/mode", json={"mode": "clock"}).status_code in (404, 405)
         assert '<div id="root">' in client.get("/").text
 
         preview.show(comp.render_frame(0.0), 100)
@@ -134,7 +155,7 @@ def test_screens_scale_to_128(tmp_path):
     store = SettingsStore(tmp_path / "s.json")
     c = RenderContext(128, 128, NOW, 0.0, store.current, AppState())
     assert c.scale == 2
-    for key in ("clock", "clock_date"):
+    for key in ("clock", "clock_info"):
         img = default_screens()[key].render(c)
         l, t, r, b = img.getbbox()
         assert l >= 0 and r <= 128 and t >= 0 and b <= 128
@@ -250,13 +271,13 @@ def test_frame_rate_follows_motion(tmp_path):
     from matrixd.screens.base import IDLE_FPS, MOTION_FPS
 
     store = SettingsStore(tmp_path / "s.json")
-    st = AppState(force_mode="clock")
+    st = AppState()
     comp = Compositor(EmulatorDriver(64, 64), store, st, default_screens(), clock=lambda: NOW)
     comp.brightness_at(0.0)
     comp.render_frame(0.0)
     comp.render_frame(1.0)
     assert comp.wanted_fps == IDLE_FPS  # static clock: no need for 30 fps
-    st.force_mode = "clock_date"
+    st.switched_off = True
     comp.render_frame(1.1)
     assert comp.wanted_fps == MOTION_FPS  # crossfading to the new screen
     comp.render_frame(3.0)

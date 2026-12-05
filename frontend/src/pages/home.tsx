@@ -1,21 +1,49 @@
-import { useEffect, useRef, useState } from "react"
-import { ChevronRightIcon, MusicIcon, PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon, SunDimIcon, SunIcon } from "lucide-react"
+import { useEffect, useRef, useState } from "react";
+import {
+  ChevronRightIcon,
+  MusicIcon,
+  PauseIcon,
+  PlayIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+  SunDimIcon,
+  SunIcon,
+} from "lucide-react";
 
-import { Dot, DisplayErrorAlert, PageTitle, Segmented } from "@/components/common"
-import { Preview, SCREENS, useLive } from "@/components/preview"
-import { Button } from "@/components/ui/button"
-import { Slider } from "@/components/ui/slider"
-import { api, FONTS, fmtTime, patchSettings, type NowPlaying } from "@/lib/api"
-import { go } from "@/lib/nav"
-import { useStore } from "@/lib/store"
+import {
+  Dot,
+  DisplayErrorAlert,
+  PageTitle,
+  Segmented,
+} from "@/components/common";
+import { Preview, SCREENS, useLive } from "@/components/preview";
+import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import {
+  api,
+  FONTS,
+  fmtTime,
+  IDLE_OPTIONS,
+  patchSettings,
+  type IdleMode,
+  type NowPlaying,
+} from "@/lib/api";
+import { go } from "@/lib/nav";
+import { useStore } from "@/lib/store";
 
 /** "What is the Matrix showing, and how do I change it?" The panel itself is the biggest thing. */
 export function HomePage() {
-  const { state } = useStore()
-  const live = useLive()
-  const np = useNowPlaying()
-  const screen = state?.display_error ? "Matrix aus – nur Vorschau" : (state?.screen && SCREENS[state.screen]) || "–"
-  const subline = state?.screen === "now_playing" && np?.track_name ? `Zeigt ${np.track_name} von ${np.artist_name}` : screen
+  const { state } = useStore();
+  const live = useLive();
+  const np = useNowPlaying();
+  const screen = state?.display_error
+    ? "Matrix aus – nur Vorschau"
+    : (state?.screen && SCREENS[state.screen]) || "–";
+  const subline =
+    state?.screen === "now_playing" && np?.track_name
+      ? `Zeigt ${np.track_name} von ${np.artist_name}`
+      : screen;
 
   return (
     <>
@@ -26,14 +54,17 @@ export function HomePage() {
           <div className="relative">
             <Preview />
             <span className="absolute top-5 left-5 inline-flex items-center gap-2 rounded-full bg-black/70 px-2.5 py-1 text-xs font-medium text-muted-foreground">
-              <Dot tone={live.connected ? "ok" : "muted"} pulse={live.connected} />
+              <Dot
+                tone={live.connected ? "ok" : "muted"}
+                pulse={live.connected}
+              />
               {live.connected ? "Live" : "Verbinde…"}
             </span>
           </div>
           <div className="grid gap-4">
             <div className="divide-y rounded-2xl bg-card">
               <MusicBlock np={np} />
-              <ModeBlock />
+              <ShowBlock />
               <BrightnessBlock />
             </div>
             <LookRow />
@@ -41,55 +72,69 @@ export function HomePage() {
         </div>
       </div>
     </>
-  )
+  );
 }
 
 function useNowPlaying() {
-  const [np, setNp] = useState<NowPlaying | null>(null)
-  const at = useRef(0)
-  const [, setTick] = useState(0)
+  const [np, setNp] = useState<NowPlaying | null>(null);
+  const at = useRef(0);
+  const [, setTick] = useState(0);
   useEffect(() => {
-    let stop = false
+    let stop = false;
     const poll = async () => {
       try {
-        const n = await api<NowPlaying>("GET", "/api/now_playing", undefined, true)
-        if (stop) return
-        at.current = performance.now()
-        setNp(n)
+        const n = await api<NowPlaying>(
+          "GET",
+          "/api/now_playing",
+          undefined,
+          true,
+        );
+        if (stop) return;
+        at.current = performance.now();
+        setNp(n);
       } catch {
         /* the status chip says it */
       }
-    }
-    poll()
-    const t = setInterval(poll, 3000)
-    window.addEventListener("matrix:playback", poll)
+    };
+    poll();
+    const t = setInterval(poll, 3000);
+    window.addEventListener("matrix:playback", poll);
     return () => {
-      stop = true
-      clearInterval(t)
-      window.removeEventListener("matrix:playback", poll)
-    }
-  }, [])
+      stop = true;
+      clearInterval(t);
+      window.removeEventListener("matrix:playback", poll);
+    };
+  }, []);
   useEffect(() => {
-    if (!np?.is_playing) return
-    const t = setInterval(() => setTick((x) => x + 1), 500)
-    return () => clearInterval(t)
-  }, [np?.is_playing])
-  return np && { ...np, progress_ms: Math.min(np.duration_ms, np.progress_ms + (np.is_playing ? performance.now() - at.current : 0)) }
+    if (!np?.is_playing) return;
+    const t = setInterval(() => setTick((x) => x + 1), 500);
+    return () => clearInterval(t);
+  }, [np?.is_playing]);
+  return (
+    np && {
+      ...np,
+      progress_ms: Math.min(
+        np.duration_ms,
+        np.progress_ms + (np.is_playing ? performance.now() - at.current : 0),
+      ),
+    }
+  );
 }
 
 function MusicBlock({ np }: { np: NowPlaying | null }) {
-  const { state } = useStore()
-  const sp = state?.spotify
-  const needsSetup = sp === "unconfigured" || sp === "unlinked" || sp === "relink"
+  const { state } = useStore();
+  const sp = state?.spotify;
+  const needsSetup =
+    sp === "unconfigured" || sp === "unlinked" || sp === "relink";
 
   const cmd = async (c: string) => {
     try {
-      await api("POST", "/api/playback", { cmd: c })
+      await api("POST", "/api/playback", { cmd: c });
     } catch {
-      return
+      return;
     }
-    setTimeout(() => window.dispatchEvent(new Event("matrix:playback")), 400)
-  }
+    setTimeout(() => window.dispatchEvent(new Event("matrix:playback")), 400);
+  };
 
   if (!np?.track_name) {
     return (
@@ -98,7 +143,9 @@ function MusicBlock({ np }: { np: NowPlaying | null }) {
           <MusicIcon className="size-6" />
         </div>
         <div className="grid min-w-56 flex-1 gap-0.5">
-          <p className="font-medium">{needsSetup ? "Spotify ist nicht verbunden" : "Gerade läuft nichts"}</p>
+          <p className="font-medium">
+            {needsSetup ? "Spotify ist nicht verbunden" : "Gerade läuft nichts"}
+          </p>
           <p className="text-sm text-muted-foreground">
             {needsSetup
               ? "Dann zeigt die Matrix das Cover von dem, was du hörst."
@@ -106,31 +153,48 @@ function MusicBlock({ np }: { np: NowPlaying | null }) {
           </p>
         </div>
         {needsSetup && (
-          <Button className="max-sm:w-full" onClick={() => go("settings/spotify")}>
+          <Button
+            className="max-sm:w-full"
+            onClick={() => go("settings/spotify")}
+          >
             Verbinden
           </Button>
         )}
       </div>
-    )
+    );
   }
 
-  const pct = np.duration_ms ? (100 * np.progress_ms) / np.duration_ms : 0
-  const accent = np.accent && state?.settings.display.progress_use_accent ? np.accent : undefined
+  const pct = np.duration_ms ? (100 * np.progress_ms) / np.duration_ms : 0;
+  const accent =
+    np.accent && state?.settings.display.progress_use_accent
+      ? np.accent
+      : undefined;
   return (
     <div className="grid gap-4 p-5">
       <div className="flex items-center gap-4">
         {np.album_art ? (
-          <img src={np.album_art} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
+          <img
+            src={np.album_art}
+            alt=""
+            className="size-16 shrink-0 rounded-xl object-cover"
+          />
         ) : (
           <div className="size-16 shrink-0 rounded-xl bg-secondary" />
         )}
         <div className="grid min-w-0 flex-1 gap-0.5">
           <p className="truncate font-semibold">{np.track_name}</p>
-          <p className="truncate text-sm text-muted-foreground">{np.artist_name}</p>
+          <p className="truncate text-sm text-muted-foreground">
+            {np.artist_name}
+          </p>
         </div>
         {np.spotify === "ok" && (
           <div className="flex shrink-0 items-center gap-1">
-            <Button variant="ghost" size="icon" aria-label="Zurück" onClick={() => cmd("previous")}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Zurück"
+              onClick={() => cmd("previous")}
+            >
               <SkipBackIcon className="fill-current" />
             </Button>
             <Button
@@ -139,79 +203,195 @@ function MusicBlock({ np }: { np: NowPlaying | null }) {
               aria-label={np.is_playing ? "Pause" : "Wiedergabe"}
               onClick={() => cmd(np.is_playing ? "pause" : "play")}
             >
-              {np.is_playing ? <PauseIcon className="fill-current" /> : <PlayIcon className="fill-current" />}
+              {np.is_playing ? (
+                <PauseIcon className="fill-current" />
+              ) : (
+                <PlayIcon className="fill-current" />
+              )}
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Weiter" onClick={() => cmd("next")}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Weiter"
+              onClick={() => cmd("next")}
+            >
               <SkipForwardIcon className="fill-current" />
             </Button>
           </div>
         )}
       </div>
       <div className="flex items-center gap-3">
-        <span className="figure w-10 text-xs text-muted-foreground">{fmtTime(np.progress_ms)}</span>
+        <span className="figure w-10 text-xs text-muted-foreground">
+          {fmtTime(np.progress_ms)}
+        </span>
         <div className="h-1 flex-1 overflow-hidden rounded-full bg-secondary">
           <div
             className="h-full rounded-full bg-success transition-[width] duration-500 ease-linear"
             style={{ width: `${pct}%`, background: accent }}
           />
         </div>
-        <span className="figure w-10 text-right text-xs text-muted-foreground">{fmtTime(np.duration_ms)}</span>
+        <span className="figure w-10 text-right text-xs text-muted-foreground">
+          {fmtTime(np.duration_ms)}
+        </span>
       </div>
     </div>
-  )
+  );
 }
 
-const MODES = [
-  ["auto", "Auto"],
-  ["clock", "Uhr"],
-  ["clock_date", "Uhr + Datum"],
-  ["off", "Aus"],
-] as const
+const IDLE_HINT: Record<IdleMode, string> = {
+  clock: "Läuft Musik, zeigt die Matrix das Cover – sonst die Uhr.",
+  clock_info:
+    "Läuft Musik, zeigt die Matrix das Cover – sonst Uhr, Wetter und Raumklima.",
+  off: "Läuft Musik, zeigt die Matrix das Cover – sonst bleibt sie dunkel.",
+};
 
-const MODE_HINT: Record<string, string> = {
-  auto: "Zeigt Musik, wenn etwas läuft – sonst die Uhr.",
-  clock: "Immer die Uhr, auch wenn Musik läuft.",
-  clock_date: "Immer Uhr und Datum, auch wenn Musik läuft.",
-  off: "Die Matrix bleibt dunkel.",
-}
-
-function ModeBlock() {
-  const { state, refresh } = useStore()
-  const [pending, setPending] = useState<string | null>(null)
-  if (!state) return null
-  const value = (pending ?? state.force_mode ?? "auto") as (typeof MODES)[number][0]
-  const setMode = async (m: string) => {
-    setPending(m)
+/** One switch for the whole panel, and what it shows when no music plays. */
+function ShowBlock() {
+  const { state, refresh } = useStore();
+  const [pending, setPending] = useState<boolean | null>(null);
+  if (!state) return null;
+  const on = pending ?? state.on;
+  const idle = state.settings.idle.mode;
+  const setOn = async (v: boolean) => {
+    setPending(v);
     try {
-      await api("POST", "/api/mode", { mode: m === "auto" ? null : m })
-      await refresh()
+      await api("POST", "/api/power", { on: v });
+      await refresh();
     } catch {
       /* toast shown */
     }
-    setPending(null)
-  }
+    setPending(null);
+  };
   return (
-    <div className="grid gap-3 p-5">
-      <h2 className="text-sm font-medium">Modus</h2>
-      <Segmented label="Modus" value={value} options={MODES} onChange={setMode} />
-      <p className="text-sm text-muted-foreground">{MODE_HINT[value]}</p>
+    <div className="grid gap-4 p-5">
+      <div className="flex items-center justify-between gap-4">
+        <div className="grid gap-0.5">
+          <h2 className="text-sm font-medium" id="powerLabel">
+            Matrix an
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {on
+              ? IDLE_HINT[idle]
+              : "Die Matrix bleibt dunkel, auch wenn Musik läuft."}
+          </p>
+        </div>
+        <Switch
+          aria-labelledby="powerLabel"
+          checked={on}
+          onCheckedChange={setOn}
+        />
+      </div>
+      {on && (
+        <div className="grid gap-2">
+          <h3 className="text-sm text-muted-foreground">Ohne Musik</h3>
+          <Segmented
+            label="Ohne Musik"
+            value={idle}
+            options={IDLE_OPTIONS}
+            onChange={(v) =>
+              patchSettings({ idle: { mode: v } })
+                .then(refresh)
+                .catch(() => {})
+            }
+          />
+        </div>
+      )}
     </div>
-  )
+  );
 }
 
 function BrightnessBlock() {
-  const { state, refresh } = useStore()
-  const [bri, setBri] = useState<number | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  if (!state) return null
-  const value = bri ?? state.settings.display.brightness
+  const { state, refresh } = useStore();
+  const [bri, setBri] = useState<number | null>(null);
+  const [locating, setLocating] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  if (!state) return null;
+  const d = state.settings.display;
+  const sys = state.settings.system;
+  const auto = state.auto;
+  const automatic = auto.on && auto.active;
+  const shown = automatic ? auto.brightness : d.brightness;
+  const value = bri ?? shown;
+  const send = (v: number) =>
+    patchSettings({ display: { brightness: v } }).catch(() => {});
+  const setAuto = (v: boolean) =>
+    patchSettings({ display: { auto_brightness: v } })
+      .then(refresh)
+      .catch(() => {});
+  const resume = () =>
+    api("POST", "/api/brightness/auto")
+      .then(refresh)
+      .catch(() => {});
+  const locate = () => {
+    if (!navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) =>
+        patchSettings({
+          system: {
+            latitude: Math.round(p.coords.latitude * 100) / 100,
+            longitude: Math.round(p.coords.longitude * 100) / 100,
+          },
+        })
+          .then(refresh)
+          .catch(() => {})
+          .finally(() => setLocating(false)),
+      () => setLocating(false),
+      { maximumAge: 86400000, timeout: 15000 },
+    );
+  };
+  let hint: React.ReactNode = null;
+  if (auto.on && !auto.active) {
+    hint = (
+      <>
+        Von Hand eingestellt, noch{" "}
+        {Math.max(1, Math.ceil(auto.paused_left / 60))} min.{" "}
+        <button
+          type="button"
+          className="underline underline-offset-2"
+          onClick={resume}
+        >
+          Wieder automatisch
+        </button>
+      </>
+    );
+  } else if (auto.on && auto.source === "ha") {
+    hint = "Folgt Tageslicht und Raumlicht aus Home Assistant.";
+  } else if (auto.on) {
+    const placed = sys.latitude !== null && sys.longitude !== null;
+    hint = (
+      <>
+        Folgt dem Sonnenstand
+        {state.info.weather.condition ? " und dem Wetter" : ""}
+        {placed ? "." : " (Standort: Mitte Deutschlands)."}{" "}
+        {"geolocation" in navigator && (
+          <button
+            type="button"
+            className="underline underline-offset-2"
+            onClick={locate}
+            disabled={locating}
+          >
+            {locating
+              ? "Suche Standort…"
+              : placed
+                ? "Standort neu übernehmen"
+                : "Standort übernehmen"}
+          </button>
+        )}
+      </>
+    );
+  }
   return (
     <div className="grid gap-3 p-5">
-      <div className="flex items-baseline justify-between">
+      <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-medium" id="briLabel">
-          Helligkeit
+          Helligkeit{" "}
+          <span className="figure ml-1 text-muted-foreground">{value} %</span>
         </h2>
-        <span className="figure text-sm">{value} %</span>
+        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+          Automatisch
+          <Switch checked={d.auto_brightness} onCheckedChange={setAuto} />
+        </label>
       </div>
       <div className="flex items-center gap-3">
         <SunDimIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -221,38 +401,46 @@ function BrightnessBlock() {
           max={100}
           value={[value]}
           onValueChange={([v]) => {
-            setBri(v)
-            clearTimeout(timer.current)
-            timer.current = setTimeout(() => patchSettings({ display: { brightness: v } }).catch(() => {}), 80)
+            setBri(v);
+            clearTimeout(timer.current);
+            timer.current = setTimeout(() => send(v), 80);
           }}
           onValueCommit={([v]) => {
-            clearTimeout(timer.current)
-            patchSettings({ display: { brightness: v } })
+            clearTimeout(timer.current);
+            send(v)
               .then(refresh)
-              .catch(() => {})
-              .finally(() => setBri(null))
+              .finally(() => setBri(null));
           }}
         />
         <SunIcon className="size-4 shrink-0 text-muted-foreground" />
       </div>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
-  )
+  );
 }
 
 /** The look in one line, and the way to change it. */
 function LookRow() {
-  const { state } = useStore()
-  if (!state) return null
-  const { display: d, idle: i } = state.settings
-  const font = FONTS.find((f) => f.id === d.font)?.name ?? d.font
-  const quiet = i.quiet_start !== i.quiet_end ? `Nachtruhe ${i.quiet_start}–${i.quiet_end}` : "Keine Nachtruhe"
+  const { state } = useStore();
+  if (!state) return null;
+  const { display: d, idle: i } = state.settings;
+  const font = FONTS.find((f) => f.id === d.font)?.name ?? d.font;
+  const quiet = state.ha
+    ? "Nachts: Home Assistant"
+    : i.quiet_start !== i.quiet_end
+      ? `Nachtruhe ${i.quiet_start}–${i.quiet_end}`
+      : "Keine Nachtruhe";
   return (
     <button
       type="button"
       onClick={() => go("display")}
       className="flex items-center gap-4 rounded-2xl bg-card p-5 text-left transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
-      <span className="size-4 shrink-0 rounded-full ring-1 ring-border" style={{ background: i.color }} aria-hidden />
+      <span
+        className="size-4 shrink-0 rounded-full ring-1 ring-border"
+        style={{ background: i.color }}
+        aria-hidden
+      />
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="text-sm font-medium">Aussehen anpassen</span>
         <span className="truncate text-sm text-muted-foreground">
@@ -261,5 +449,5 @@ function LookRow() {
       </span>
       <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
     </button>
-  )
+  );
 }

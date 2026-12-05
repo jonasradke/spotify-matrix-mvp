@@ -22,7 +22,8 @@ FONT_FAMILIES = tuple(_FONTS)
 
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-IDLE_MODES = ("off", "clock", "clock_date")
+IDLE_MODES = ("off", "clock", "clock_info")
+_IDLE_RENAMED = {"clock_date": "clock_info"}  # older settings files
 HARDWARE_MAPPINGS = ("adafruit-hat-pwm", "adafruit-hat", "regular", "regular-pi1")
 
 
@@ -69,13 +70,27 @@ def _bool(value: Any, default: bool) -> bool:
     return default
 
 
+def _coord(value: Any, limit: float) -> float | None:
+    """A latitude (limit 90) or longitude (limit 180) in degrees, or None if unset or invalid."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(v, 3) if -limit <= v <= limit else None
+
+
 def _choice(value: Any, default: str, options: tuple[str, ...]) -> str:
     return value if value in options else default
 
 
 @dataclass
 class DisplaySettings:
-    brightness: int = 70  # 1..100
+    brightness: int = 70  # 1..100; with auto_brightness the value set by hand, held for an hour
+    auto_brightness: bool = False  # follow daylight and room light (see brightness.py)
+    auto_min: int = 6  # the automatic stays within auto_min..auto_max
+    auto_max: int = 80
     show_progress: bool = True
     progress_color: str = "#1ED760"
     progress_use_accent: bool = False  # use the album's accent colour instead
@@ -90,6 +105,9 @@ class DisplaySettings:
         x = cls()
         return cls(
             brightness=_int(d.get("brightness"), x.brightness, 1, 100),
+            auto_brightness=_bool(d.get("auto_brightness"), x.auto_brightness),
+            auto_min=_int(d.get("auto_min"), x.auto_min, 1, 100),
+            auto_max=max(_int(d.get("auto_min"), x.auto_min, 1, 100), _int(d.get("auto_max"), x.auto_max, 1, 100)),
             show_progress=_bool(d.get("show_progress"), x.show_progress),
             progress_color=_color(d.get("progress_color"), x.progress_color),
             progress_use_accent=_bool(d.get("progress_use_accent"), x.progress_use_accent),
@@ -100,7 +118,7 @@ class DisplaySettings:
 
 @dataclass
 class IdleSettings:
-    mode: str = "clock"  # off | clock | clock_date
+    mode: str = "clock"  # off | clock | clock_info (clock with date, weather and room climate)
     color: str = "#1ED760"
     # Idle screen is hidden between quiet_start and quiet_end. Equal = disabled.
     quiet_start: str = "00:00"
@@ -110,7 +128,7 @@ class IdleSettings:
     def from_dict(cls, d: dict) -> "IdleSettings":
         x = cls()
         return cls(
-            mode=_choice(d.get("mode"), x.mode, IDLE_MODES),
+            mode=_choice(_IDLE_RENAMED.get(d.get("mode"), d.get("mode")), x.mode, IDLE_MODES),
             color=_color(d.get("color"), x.color),
             quiet_start=_time(d.get("quiet_start"), x.quiet_start),
             quiet_end=_time(d.get("quiet_end"), x.quiet_end),
@@ -187,6 +205,9 @@ class SystemSettings:
     auto_update: bool = True  # install updates from GitHub every night
     update_hour: int = 4  # local hour for the nightly update
     branch: str = "main"  # GitHub branch to follow
+    # Where the panel is, for sunrise and sunset in automatic brightness. None = unset.
+    latitude: float | None = None
+    longitude: float | None = None
 
     @classmethod
     def from_dict(cls, d: dict) -> "SystemSettings":
@@ -198,6 +219,8 @@ class SystemSettings:
             auto_update=_bool(d.get("auto_update"), x.auto_update),
             update_hour=_int(d.get("update_hour"), x.update_hour, 0, 23),
             branch=branch if isinstance(branch, str) and BRANCH.match(branch) and ".." not in branch else x.branch,
+            latitude=_coord(d.get("latitude"), 90),
+            longitude=_coord(d.get("longitude"), 180),
         )
 
 

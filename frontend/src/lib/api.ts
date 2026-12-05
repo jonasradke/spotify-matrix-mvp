@@ -1,4 +1,4 @@
-import { toast } from "sonner"
+import { toast } from "sonner";
 
 /** The panel's pixel fonts (matrixd/fonts.py FAMILIES). */
 export const FONTS = [
@@ -6,177 +6,287 @@ export const FONTS = [
   { id: "terminal", name: "Terminal" },
   { id: "terminal_bold", name: "Terminal fett" },
   { id: "classic", name: "Klassisch" },
-] as const
-export type FontFamily = (typeof FONTS)[number]["id"]
+] as const;
+export type FontFamily = (typeof FONTS)[number]["id"];
 
 export type MatrixSettings = {
-  rows: number
-  cols: number
-  chain_length: number
-  parallel: number
-  hardware_mapping: string
-  parallel_reversed: boolean
-  gpio_slowdown: number
-  pwm_bits: number
-  pwm_lsb_nanoseconds: number
-  pwm_dither_bits: number
-  limit_refresh_rate_hz: number
-  show_refresh_rate: boolean
-  auto_tune: boolean
-}
+  rows: number;
+  cols: number;
+  chain_length: number;
+  parallel: number;
+  hardware_mapping: string;
+  parallel_reversed: boolean;
+  gpio_slowdown: number;
+  pwm_bits: number;
+  pwm_lsb_nanoseconds: number;
+  pwm_dither_bits: number;
+  limit_refresh_rate_hz: number;
+  show_refresh_rate: boolean;
+  auto_tune: boolean;
+};
 
 export type Settings = {
-  display: { brightness: number; show_progress: boolean; progress_color: string; progress_use_accent: boolean; font: FontFamily; panel_gains: number[][] }
-  idle: { mode: "off" | "clock" | "clock_date"; color: string; quiet_start: string; quiet_end: string }
-  matrix: MatrixSettings
-  system: { name: string; onboarded: boolean; auto_update: boolean; update_hour: number; branch: string }
-}
+  display: {
+    brightness: number;
+    auto_brightness: boolean;
+    auto_min: number;
+    auto_max: number;
+    show_progress: boolean;
+    progress_color: string;
+    progress_use_accent: boolean;
+    font: FontFamily;
+    panel_gains: number[][];
+  };
+  idle: {
+    mode: IdleMode;
+    color: string;
+    quiet_start: string;
+    quiet_end: string;
+  };
+  matrix: MatrixSettings;
+  system: {
+    name: string;
+    onboarded: boolean;
+    auto_update: boolean;
+    update_hour: number;
+    branch: string;
+    latitude: number | null;
+    longitude: number | null;
+  };
+};
 
-export type SpotifyStatus = "ok" | "unlinked" | "relink" | "error" | "unconfigured"
+/** Automatic brightness right now: the value it shows, from what, and how long a manual value holds. */
+export type AutoState =
+  | { on: false }
+  | {
+      on: true;
+      active: boolean;
+      brightness: number;
+      source: "ha" | "sun" | null;
+      paused_left: number;
+    };
+
+export type IdleMode = "off" | "clock" | "clock_info";
+
+/** Weather and room climate from Home Assistant; a part is empty when it is missing or old. */
+export type Info = {
+  weather: {
+    temp?: number;
+    condition?: string;
+    high?: number;
+    low?: number;
+    night?: boolean;
+  };
+  room: { temp?: number; humidity?: number; co2?: number };
+};
+
+/** What the Matrix shows when no music plays. */
+export const IDLE_OPTIONS = [
+  ["clock", "Uhr"],
+  ["clock_info", "Uhr + Info"],
+  ["off", "Dunkel"],
+] as const;
+
+export type SpotifyStatus =
+  "ok" | "unlinked" | "relink" | "error" | "unconfigured";
 
 export type AppState = {
-  version: string
-  commit: string
-  updating: boolean
-  display_error: string | null
-  screen: string | null
-  force_mode: string | null
-  spotify: SpotifyStatus
-  settings: Settings
-  size: [number, number]
-  pi_model: string | null
-  hello_left: number
-  test_left: number
-  calibrate_left: number
-  tuning: Partial<Record<keyof MatrixSettings, number>>
-  refresh: { lowest_hz?: number; median_hz?: number; error?: string }
-}
+  version: string;
+  commit: string;
+  updating: boolean;
+  display_error: string | null;
+  screen: string | null;
+  on: boolean;
+  ha: boolean;
+  info: Info;
+  auto: AutoState;
+  spotify: SpotifyStatus;
+  settings: Settings;
+  size: [number, number];
+  pi_model: string | null;
+  hello_left: number;
+  test_left: number;
+  calibrate_left: number;
+  tuning: Partial<Record<keyof MatrixSettings, number>>;
+  refresh: { lowest_hz?: number; median_hz?: number; error?: string };
+};
 
 export type NowPlaying = {
-  is_playing: boolean
-  track_name: string | null
-  artist_name: string | null
-  album_name?: string | null
-  album_art: string | null
-  accent?: string | null
-  progress_ms: number
-  duration_ms: number
-  spotify: SpotifyStatus
-}
+  is_playing: boolean;
+  track_name: string | null;
+  artist_name: string | null;
+  album_name?: string | null;
+  album_art: string | null;
+  accent?: string | null;
+  progress_ms: number;
+  duration_ms: number;
+  spotify: SpotifyStatus;
+};
 
 export type SetupInfo = {
-  web_host: string
-  redirect_uri: string
+  web_host: string;
+  redirect_uri: string;
   credentials: {
-    spotify_client_id: string
-    spotify_client_secret: boolean
-    spotify_redirect_uri: string
-    mqtt_enabled: boolean
-    mqtt_host: string
-    mqtt_port: number
-    mqtt_user: string
-    mqtt_password: boolean
-  } | null
-  spotify: SpotifyStatus
-  mqtt: string
-  mqtt_node: string | null
-  shared_app: boolean
-  own_app: boolean
-  ca_fingerprint: string | null
-}
+    spotify_client_id: string;
+    spotify_client_secret: boolean;
+    spotify_redirect_uri: string;
+    mqtt_enabled: boolean;
+    mqtt_host: string;
+    mqtt_port: number;
+    mqtt_user: string;
+    mqtt_password: boolean;
+  } | null;
+  spotify: SpotifyStatus;
+  mqtt: string;
+  mqtt_node: string | null;
+  shared_app: boolean;
+  own_app: boolean;
+  ca_fingerprint: string | null;
+};
 
 export type UpdateInfo = {
-  managed: boolean
-  current?: string | null
-  available?: { sha: string; behind: number; changes: string[]; checked_at: number } | null
-  check_error?: string | null
-  last?: { state: string; message?: string; at: number; from?: string; to?: string } | null
-  pending?: boolean
-  branch?: string
-}
+  managed: boolean;
+  current?: string | null;
+  available?: {
+    sha: string;
+    behind: number;
+    changes: string[];
+    checked_at: number;
+  } | null;
+  check_error?: string | null;
+  last?: {
+    state: string;
+    message?: string;
+    at: number;
+    from?: string;
+    to?: string;
+  } | null;
+  pending?: boolean;
+  branch?: string;
+};
 
 export class ApiError extends Error {}
 
 /** Calls the panel's API. Errors are shown as a toast unless `silent`; 401 goes to the login page. */
-export async function api<T = unknown>(method: string, path: string, body?: unknown, silent = false): Promise<T> {
-  let r: Response
+export async function api<T = unknown>(
+  method: string,
+  path: string,
+  body?: unknown,
+  silent = false,
+): Promise<T> {
+  let r: Response;
   try {
     r = await fetch(path, {
       method,
       credentials: "same-origin",
       cache: "no-store",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers:
+        body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
-    })
+    });
   } catch {
-    throw new ApiError("offline")
+    throw new ApiError("offline");
   }
   if (r.status === 401) {
-    location.href = "/login"
-    throw new ApiError("401")
+    location.href = "/login";
+    throw new ApiError("401");
   }
-  const data = await r.json().catch(() => ({}))
+  const data = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const d = (data as { detail?: unknown }).detail
-    const msg = typeof d === "string" ? d : Array.isArray(d) ? "Ungültige Eingabe" : `Fehler ${r.status}`
-    if (!silent) toast.error(msg)
-    throw new ApiError(msg)
+    const d = (data as { detail?: unknown }).detail;
+    const msg =
+      typeof d === "string"
+        ? d
+        : Array.isArray(d)
+          ? "Ungültige Eingabe"
+          : `Fehler ${r.status}`;
+    if (!silent) toast.error(msg);
+    throw new ApiError(msg);
   }
-  return data as T
+  return data as T;
 }
 
-export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
+export type DeepPartial<T> = {
+  [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K];
+};
 
-export const patchSettings = (p: DeepPartial<Settings>) => api<Settings>("PATCH", "/api/settings", p)
+export const patchSettings = (p: DeepPartial<Settings>) =>
+  api<Settings>("PATCH", "/api/settings", p);
 
 export const fmtTime = (ms: number) => {
-  const t = Math.max(0, Math.floor(ms / 1000))
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`
-}
+  const t = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+};
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** After a restart, reboot or update: wait until the panel answers again, then reload the page. */
 export async function waitForRestart(maxSeconds = 60): Promise<boolean> {
-  await sleep(3000)
+  await sleep(3000);
   for (let i = 0; i < maxSeconds; i++) {
     try {
-      const h = await fetch("/health", { cache: "no-store" })
+      const h = await fetch("/health", { cache: "no-store" });
       if (h.ok) {
-        const st = await fetch("/api/state", { cache: "no-store" }).then((r) => r.json()).catch(() => null)
+        const st = await fetch("/api/state", { cache: "no-store" })
+          .then((r) => r.json())
+          .catch(() => null);
         if (!st || !st.updating) {
-          location.reload()
-          return true
+          location.reload();
+          return true;
         }
       }
     } catch {
       /* still down */
     }
-    await sleep(1000)
+    await sleep(1000);
   }
-  return false
+  return false;
 }
 
-export type PanelPreset = { id: string; label: string; detail: string; values: Partial<MatrixSettings> }
+export type PanelPreset = {
+  id: string;
+  label: string;
+  detail: string;
+  values: Partial<MatrixSettings>;
+};
 
 export const PRESETS: PanelPreset[] = [
   {
     id: "single64",
     label: "1 Panel 64 × 64",
     detail: "Ein Panel auf einem Adafruit-HAT",
-    values: { rows: 64, cols: 64, chain_length: 1, parallel: 1, hardware_mapping: "adafruit-hat-pwm", parallel_reversed: false },
+    values: {
+      rows: 64,
+      cols: 64,
+      chain_length: 1,
+      parallel: 1,
+      hardware_mapping: "adafruit-hat-pwm",
+      parallel_reversed: false,
+    },
   },
   {
     id: "quad128",
     label: "4 Panels 128 × 128",
     detail: "Zwei Ketten mit je zwei Panels",
-    values: { rows: 64, cols: 64, chain_length: 2, parallel: 2, hardware_mapping: "regular", parallel_reversed: true },
+    values: {
+      rows: 64,
+      cols: 64,
+      chain_length: 2,
+      parallel: 2,
+      hardware_mapping: "regular",
+      parallel_reversed: true,
+    },
   },
-]
+];
 
 export function presetOf(m: MatrixSettings): string {
   for (const p of PRESETS) {
-    if (Object.entries(p.values).every(([k, v]) => m[k as keyof MatrixSettings] === v)) return p.id
+    if (
+      Object.entries(p.values).every(
+        ([k, v]) => m[k as keyof MatrixSettings] === v,
+      )
+    )
+      return p.id;
   }
-  return "custom"
+  return "custom";
 }

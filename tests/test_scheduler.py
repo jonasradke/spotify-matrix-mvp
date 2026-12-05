@@ -40,6 +40,6 @@ def test_quiet_hours_blank_idle_but_not_music():
     assert choose_screen(s, st, at("02:00"), 0) == "now_playing"
 
 
-def test_force_mode_overrides_music():
-    st = AppState(playback=Playback(is_playing=True), force_mode="off")
+def test_switched_off_overrides_music():
+    st = AppState(playback=Playback(is_playing=True), switched_off=True)
     assert choose_screen(Settings(), st, at("12:00"), 0) == "off"

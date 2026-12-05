@@ -41,8 +41,8 @@ class PlaybackIn(BaseModel):
     cmd: str = Field(pattern=r"^(play|pause|next|previous)$")
 
 
-class ModeIn(BaseModel):
-    mode: str | None = Field(default=None, pattern=r"^(clock|clock_date|off)$")
+class PowerIn(BaseModel):
+    on: bool
 
 
 class PasswordIn(BaseModel):
@@ -283,7 +283,11 @@ def create_app(
             "updating": state.updating,
             "display_error": state.display_error,
             "screen": compositor.current_key if compositor else None,
-            "force_mode": state.force_mode,
+            "on": not state.switched_off,
+            # Home Assistant connected: it controls night and sleep, the web UI says so
+            "ha": bool(mqtt and mqtt.status == "Verbunden"),
+            "info": {part: state.info.fresh(part, time.monotonic()) for part in ("weather", "room")},
+            "auto": _auto_state(),
             "spotify": state.spotify_status,
             "settings": store.current.to_dict(),
             "size": [preview.width, preview.height],
@@ -296,13 +300,32 @@ def create_app(
             "refresh": state.refresh_info,
         }
 
+    def _auto_state() -> dict:
+        """Automatic brightness: what it shows now, from what, and how long a manual value holds."""
+        auto = compositor.auto if compositor else None
+        if auto is None or not store.current.display.auto_brightness:
+            return {"on": False}
+        t = time.monotonic()
+        value = auto.target(t)
+        r = auto.reading
+        return {"on": True, "active": auto.active, "brightness": value,
+                "source": r.source if r and auto.active else None,
+                "paused_left": round(max(0.0, state.auto_paused_until - time.time()))}
+
+    @app.post("/api/brightness/auto", dependencies=user)
+    def auto_resume() -> dict:
+        """Hand the brightness back to the automatic now (ends the pause after a manual change)."""
+        if compositor:
+            compositor.auto.resume()
+        return {"ok": True}
+
     @app.patch("/api/settings", dependencies=user)
     def patch_settings(patch: dict) -> dict:
         return store.update(patch).to_dict()
 
-    @app.post("/api/mode", dependencies=user)
-    def set_mode(m: ModeIn) -> dict:
-        state.force_mode = m.mode
+    @app.post("/api/power", dependencies=user)
+    def set_power(p: PowerIn) -> dict:
+        state.switched_off = not p.on
         return {"ok": True}
 
     @app.post("/api/display/retry", dependencies=user)

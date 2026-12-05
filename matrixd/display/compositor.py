@@ -16,6 +16,7 @@ from typing import Callable
 from PIL import Image
 
 from .. import fonts
+from ..brightness import AutoBrightness
 from ..config import SettingsStore
 from ..scheduler import choose_screen
 from ..screens import RenderContext, Screen
@@ -27,6 +28,7 @@ log = logging.getLogger(__name__)
 
 FADE_SECONDS = 0.6  # crossfade between screens (eased)
 BRIGHTNESS_RATE = 120.0  # percent per second: brightness changes glide instead of jumping
+AUTO_RATE = 8.0  # the automatic glides slowly, so a light switched on does not make the panel jump
 
 
 class Compositor:
@@ -54,6 +56,7 @@ class Compositor:
         self.frames_rendered = 0
         self._brightness: float | None = None
         self._bri_t = 0.0
+        self.auto = AutoBrightness(store, state, clock=clock)
         self.wanted_fps = float(fps)
         for fam in fonts.FAMILIES:  # load the fonts now, not on the first clock frame
             fonts.family(fam)
@@ -86,17 +89,18 @@ class Compositor:
         self._last_frame = frame
         self.frames_rendered += 1
         busy = self._fade_from is not None or (
-            self._brightness is not None and abs(self._brightness - settings.display.brightness) > 0.5)
+            self._brightness is not None and abs(self._brightness - self.auto.target(t)) > 0.5)
         self.wanted_fps = min(self.fps, MOTION_FPS if busy else self.screens[key].fps(ctx))
         return frame
 
     def brightness_at(self, t: float) -> int:
-        """The panel brightness, gliding toward the setting."""
-        target = float(self.store.current.display.brightness)
+        """The panel brightness, gliding toward the setting or the automatic's value."""
+        target = float(self.auto.target(t))
         if self._brightness is None:
             self._brightness = target
         else:
-            self._brightness = approach(self._brightness, target, BRIGHTNESS_RATE, t - self._bri_t)
+            rate = AUTO_RATE if self.auto.active else BRIGHTNESS_RATE
+            self._brightness = approach(self._brightness, target, rate, t - self._bri_t)
         self._bri_t = t
         return round(self._brightness)
 

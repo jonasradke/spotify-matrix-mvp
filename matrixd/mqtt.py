@@ -1,12 +1,17 @@
 """Home Assistant integration over MQTT (discovery, state, commands).
 
 Entities (device "Matrix"):
-  light       on/off + brightness (off = mode "Aus")
-  select      Modus: Automatisch / Uhr / Uhr + Datum / Aus
-  select      Ohne Musik: what shows when nothing plays
-  switch      Fortschrittsbalken
+  light       on/off + brightness (off = dark, even while music plays)
+  select      Ohne Musik: Uhr / Uhr + Info / Dunkel (music always shows when it plays)
+  switch      Automatische Helligkeit, Fortschrittsbalken
   sensors     Bildschirm, Titel, Künstler, Album, Spotify; binary sensor Musik läuft
   image       Cover (album art URL)
+
+Home Assistant sends weather and room climate for the "Uhr + Info" screen as JSON to
+``<base>/info/set``: {"weather": {"temp", "condition", "high", "low", "night"},
+"room": {"temp", "humidity", "co2"}, "light": {"lux", "room"}}; a part may be left out.
+"light" feeds the automatic brightness: lux = daylight reaching the room (outdoor light
+times how far the blinds are open), room = how bright the room lights are, 0..1.
 
 The protocol logic (discovery payloads, state snapshot, command handling) is pure
 and tested; ``MqttBridge`` only moves messages and reconnects.
@@ -31,9 +36,8 @@ log = logging.getLogger(__name__)
 
 PUBLISH_INTERVAL = 1.0
 
-MODES = {"Automatisch": None, "Uhr": "clock", "Uhr + Datum": "clock_date", "Aus": "off"}
-IDLE_MODES = {"Uhr": "clock", "Uhr + Datum": "clock_date", "Aus": "off"}
-SCREEN_NAMES = {"now_playing": "Musik", "clock": "Uhr", "clock_date": "Uhr + Datum",
+IDLE_MODES = {"Uhr": "clock", "Uhr + Info": "clock_info", "Dunkel": "off"}
+SCREEN_NAMES = {"now_playing": "Musik", "clock": "Uhr", "clock_info": "Uhr + Info",
                 "off": "Aus",
                 "hello": "Startbildschirm", "test": "Testbild", "calibrate": "Panels angleichen",
                 "updating": "Update", "setup": "Einrichtung"}
@@ -90,10 +94,10 @@ def discovery(cfg: MqttConfig) -> dict[str, dict]:
         ent("light", "light", name=None, schema="json", command_topic=f"{b}/light/set",
             state_topic=f"{b}/light/state", brightness=True, brightness_scale=100,
             supported_color_modes=["brightness"], icon="mdi:led-strip-variant"),
-        ent("select", "mode", name="Modus", options=list(MODES), command_topic=f"{b}/mode/set",
-            state_topic=f"{b}/mode/state", icon="mdi:television-guide"),
         ent("select", "idle", name="Ohne Musik", options=list(IDLE_MODES), command_topic=f"{b}/idle/set",
-            state_topic=f"{b}/idle/state", icon="mdi:clock-outline", entity_category="config"),
+            state_topic=f"{b}/idle/state", icon="mdi:clock-outline"),
+        ent("switch", "auto_brightness", name="Automatische Helligkeit", command_topic=f"{b}/auto_brightness/set",
+            state_topic=f"{b}/auto_brightness/state", icon="mdi:brightness-auto"),
         ent("switch", "progress", name="Fortschrittsbalken", command_topic=f"{b}/progress/set",
             state_topic=f"{b}/progress/state", icon="mdi:progress-helper", entity_category="config"),
         ent("sensor", "screen", name="Bildschirm", state_topic=f"{b}/screen/state", icon="mdi:monitor"),
@@ -110,18 +114,21 @@ def discovery(cfg: MqttConfig) -> dict[str, dict]:
 
 
 def retired_topics(cfg: MqttConfig) -> list[str]:
-    """Retained topics of removed entities, cleared on connect (the message entity)."""
-    return [f"{cfg.discovery_prefix}/text/{cfg.node_id}/message/config", f"{cfg.base}/message/state"]
+    """Retained topics of removed entities, cleared on connect (message text, mode select)."""
+    return [f"{cfg.discovery_prefix}/text/{cfg.node_id}/message/config", f"{cfg.base}/message/state",
+            f"{cfg.discovery_prefix}/select/{cfg.node_id}/mode/config", f"{cfg.base}/mode/state"]
 
 
-def snapshot(store: SettingsStore, state: AppState, screen: str | None, t: float) -> dict[str, str]:
-    """Current state per topic suffix (all retained)."""
+def snapshot(store: SettingsStore, state: AppState, screen: str | None, t: float,
+             brightness: int | None = None) -> dict[str, str]:
+    """Current state per topic suffix (all retained). ``brightness``: what the panel shows
+    (the automatic's value), else the setting."""
     s = store.current
     pb = state.playback
     return {
-        "light/state": json.dumps({"state": "OFF" if state.force_mode == "off" else "ON",
-                                   "brightness": s.display.brightness}),
-        "mode/state": _name_of(MODES, state.force_mode if state.force_mode in MODES.values() else None),
+        "light/state": json.dumps({"state": "OFF" if state.switched_off else "ON",
+                                   "brightness": s.display.brightness if brightness is None else brightness}),
+        "auto_brightness/state": "ON" if s.display.auto_brightness else "OFF",
         "idle/state": _name_of(IDLE_MODES, s.idle.mode),
         "progress/state": "ON" if s.display.show_progress else "OFF",
         "screen/state": SCREEN_NAMES.get(screen or "", screen or "unbekannt"),
@@ -151,15 +158,21 @@ def handle_command(suffix: str, payload: str, store: SettingsStore, state: AppSt
             except (TypeError, ValueError):
                 return False
         if str(data.get("state", "")).upper() == "OFF":
-            state.force_mode = "off"
-        elif str(data.get("state", "")).upper() == "ON" and state.force_mode == "off":
-            state.force_mode = None
+            state.switched_off = True
+        elif str(data.get("state", "")).upper() == "ON":
+            state.switched_off = False
         return True
-    if suffix == "mode/set" and payload in MODES:
-        state.force_mode = MODES[payload]
-        return True
+    if suffix == "info/set":
+        try:
+            data = json.loads(payload)
+        except ValueError:
+            return False
+        return isinstance(data, dict) and state.info.update(data, now())
     if suffix == "idle/set" and payload in IDLE_MODES:
         store.update({"idle": {"mode": IDLE_MODES[payload]}})
+        return True
+    if suffix == "auto_brightness/set" and payload in ("ON", "OFF"):
+        store.update({"display": {"auto_brightness": payload == "ON"}})
         return True
     if suffix == "progress/set" and payload in ("ON", "OFF"):
         store.update({"display": {"show_progress": payload == "ON"}})
@@ -268,7 +281,9 @@ class MqttBridge:
     async def _publish_loop(self, client) -> None:
         while True:
             screen = self.compositor.current_key if self.compositor else None
-            for suffix, value in snapshot(self.store, self.state, screen, time.monotonic()).items():
+            t = time.monotonic()
+            bri = self.compositor.auto.target(t) if self.compositor else None
+            for suffix, value in snapshot(self.store, self.state, screen, t, bri).items():
                 if self._last.get(suffix) != value:
                     await client.publish(f"{self.cfg.base}/{suffix}", value, qos=0, retain=True)
                     self._last[suffix] = value
