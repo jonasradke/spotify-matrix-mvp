@@ -89,8 +89,8 @@ def _choice(value: Any, default: str, options: tuple[str, ...]) -> str:
 class DisplaySettings:
     brightness: int = 70  # 1..100; with auto_brightness the value set by hand, held for an hour
     auto_brightness: bool = False  # follow daylight and room light (see brightness.py)
-    auto_min: int = 6  # the automatic stays within auto_min..auto_max
-    auto_max: int = 80
+    auto_min: int = 8  # the automatic stays within auto_min..auto_max
+    auto_max: int = 100
     show_progress: bool = True
     progress_color: str = "#1ED760"
     progress_use_accent: bool = False  # use the album's accent colour instead

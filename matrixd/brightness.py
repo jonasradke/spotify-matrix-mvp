@@ -23,8 +23,8 @@ from .state import AppState
 
 PAUSE_S = 3600.0  # a brightness set by hand holds this long
 DEFAULT_PLACE = (51.0, 10.0)  # central Germany, if no place is set
-# log10(lux + 1) -> brightness %, the curve the Home Assistant automation used
-CURVE = ((0.0, 6.0), (1.0, 18.0), (2.0, 32.0), (3.0, 55.0), (3.5, 75.0))
+# log10(lux + 1) -> brightness %
+CURVE = ((0.0, 8.0), (1.0, 26.0), (2.0, 46.0), (3.0, 75.0), (3.5, 100.0))
 # how much of the clear-sky daylight a weather condition lets through
 WEATHER_FACTOR = {"sunny": 1.0, "clear-night": 1.0, "partlycloudy": 0.6, "cloudy": 0.35, "windy": 0.8,
                   "windy-variant": 0.5, "fog": 0.25, "rainy": 0.25, "pouring": 0.15, "snowy": 0.3,
@@ -67,8 +67,8 @@ def curve(lux: float) -> float:
 
 
 def room_brightness(room: float) -> float:
-    """Brightness that suits the room lights (0..1): 10 % barely lit .. 50 % fully lit."""
-    return 10 + 40 * max(0.0, min(1.0, room)) ** 1.5 if room > 0 else 0.0
+    """Brightness that suits the room lights (0..1): 15 % barely lit .. 70 % fully lit."""
+    return 15 + 55 * max(0.0, min(1.0, room)) ** 1.3 if room > 0 else 0.0
 
 
 @dataclass

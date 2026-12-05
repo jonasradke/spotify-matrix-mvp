@@ -23,9 +23,9 @@ def test_sun_elevation_berlin():
 
 
 def test_curve_and_daylight():
-    assert curve(0) == 6
-    assert 31 < curve(99) < 33
-    assert curve(1e6) == 75
+    assert curve(0) == 8
+    assert 45 < curve(99) < 47
+    assert curve(1e6) == 100
     assert clear_sky_lux(-10) == 0
     assert clear_sky_lux(30) > clear_sky_lux(5) > clear_sky_lux(-3) > 0
 
@@ -35,7 +35,7 @@ def test_without_home_assistant_follows_the_sun(tmp_path):
     day = compute(store.current, state, datetime(2026, 6, 21, 11, 0, tzinfo=timezone.utc), 0.0)
     night = compute(store.current, state, datetime(2026, 6, 21, 23, 0, tzinfo=timezone.utc), 0.0)
     assert day.source == night.source == "sun"
-    assert night.target == 6  # auto_min
+    assert night.target == 8  # auto_min
     assert day.target > 40
     # clouds dim the daylight
     state.info.update({"weather": {"condition": "pouring"}}, 0.0)
@@ -48,9 +48,9 @@ def test_home_assistant_light_data_wins(tmp_path):
     noon = datetime(2026, 6, 21, 11, 0, tzinfo=timezone.utc)
     state.info.update({"light": {"lux": 0, "room": 0}}, 0.0)  # blinds shut, lights off
     r = compute(store.current, state, noon, 1.0)
-    assert (r.source, r.target) == ("ha", 6)
+    assert (r.source, r.target) == ("ha", 8)
     state.info.update({"light": {"lux": 0, "room": 1}}, 0.0)  # room lights fully on
-    assert compute(store.current, state, noon, 1.0).target == 50
+    assert compute(store.current, state, noon, 1.0).target == 70
     # stale light data: back to the sun
     assert compute(store.current, state, noon, 3600.0).source == "sun"
 
@@ -68,14 +68,14 @@ def test_manual_change_pauses_an_hour(tmp_path):
     wall = [1000.0]
     auto = AutoBrightness(store, state, clock=lambda: datetime(2026, 6, 21, 23, tzinfo=timezone.utc),
                           wall=lambda: wall[0])
-    assert auto.target(0.0) == 6
+    assert auto.target(0.0) == 8
     store.update({"display": {"brightness": 90}})
     assert auto.target(10.0) == 90 and not auto.active
     wall[0] += PAUSE_S + 1
-    assert auto.target(20.0) == 6
+    assert auto.target(20.0) == 8
     store.update({"display": {"brightness": 40}})
     auto.resume()
-    assert auto.target(30.0) == 6
+    assert auto.target(30.0) == 8
     store.update({"display": {"auto_brightness": False}})
     assert auto.target(40.0) == 40
 
