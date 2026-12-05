@@ -76,6 +76,22 @@ def test_lyrics_and_up_next_overlays():
     assert stale.crop((0, 40, 64, 64)).tobytes() != nxt.crop((0, 40, 64, 64)).tobytes()
 
 
+def test_lyrics_leave_no_bright_strip_at_the_bottom():
+    fonts.use("modern")
+    st = AppState()
+    st.lyrics = Lyrics("a", [(29000, "Hallo Welt")])
+    st.playback = _playing(30000)
+    for size, progress in ((64, False), (128, False), (128, True)):
+        settings = Settings.from_dict({"display": {"show_progress": progress, "lyrics": True}})
+        st.playback.art = Image.new("RGB", (size, size), (200, 40, 40))
+        screen = NowPlayingScreen()
+        for i in range(12):
+            img = screen.render(RenderContext(size, size, datetime.now(), 1.0 + i / 10, settings, st))
+        k = size // 64
+        last = size - 1 - (k if progress else 0)  # the last cover row (above the bar)
+        assert max(img.getpixel((x, last))[0] for x in range(size)) < 100, (size, progress)
+
+
 def test_small_font_has_umlauts():
     f = fonts.family("modern")["5x8"]
     for ch in "äöüÄÖÜß":

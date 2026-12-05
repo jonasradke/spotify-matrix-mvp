@@ -87,8 +87,10 @@ class LyricsOverlay:
         page = min(len(pages) - 1, int((ms - start) / max(1, end - start) * len(pages)))
         return (pb.track_id, idx, page), pages[page]
 
-    def draw(self, frame: Image.Image, ctx: RenderContext, bottom: int) -> None:
-        """Draw onto ``frame``; the text sits on ``bottom`` (the first row below it is free)."""
+    def draw(self, frame: Image.Image, ctx: RenderContext, bottom: int, floor: int | None = None) -> None:
+        """Draw onto ``frame``; the text sits on ``bottom`` (the first row below it is free).
+        The dark gradient reaches down to ``floor`` (default: the panel's edge), so no bright
+        strip of the cover is left under the text."""
         k, W = ctx.scale, ctx.width
         f = font_for(k)
         key, rows = self._current(ctx, f)
@@ -105,13 +107,14 @@ class LyricsOverlay:
         block = rows_for(k) * f.line_height - (f.line_height - f.cap) + f.descent  # room for the most rows
         pad = 3 * k
         fade = 8 * k
+        floor = ctx.height if floor is None else floor
         top = max(0, bottom - block - pad - fade)
-        height = bottom - top
+        height = floor - top
         if self._scrim > 0:
             mask = _scrim(W, height, fade)
             if self._scrim < 1:
                 mask = mask.point(lambda v, a=self._scrim: int(v * a))
-            frame.paste((0, 0, 0), (0, top, W, bottom), mask)
+            frame.paste((0, 0, 0), (0, top, W, floor), mask)
 
         p = min(1.0, (ctx.t - self._since) / SLIDE_S)
         shift = 3 * k

@@ -71,7 +71,7 @@ class NowPlayingScreen(Screen):
                 self._draw_up_next(frame, ctx, nxt)
             elif display.lyrics:
                 bar = ctx.scale if display.show_progress and pb.duration_ms > 0 else 0
-                self._lyrics.draw(frame, ctx, ctx.height - bar - ctx.scale)
+                self._lyrics.draw(frame, ctx, ctx.height - bar - ctx.scale, ctx.height - bar)
         if pb is not None and display.show_progress and pb.duration_ms > 0:
             color = pb.accent if (display.progress_use_accent and pb.accent) else hex_rgb(display.progress_color)
             self._draw_progress(frame, pb.progress_at(ctx.t) / pb.duration_ms, color, ctx.scale)
