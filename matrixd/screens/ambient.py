@@ -359,7 +359,7 @@ class Aurora:
 
 
 class Fireworks:
-    """Rockets rise and burst into sparks that fall and fade, with a glow in the sky."""
+    """Rockets rise and burst into sparks that fall and fade."""
 
     FPS = 30.0
     GRAVITY = 18.0
@@ -370,7 +370,6 @@ class Fireworks:
         self.sparks: list[list[float]] = []  # x, y, vx, vy, life, hue, max_life
         self._last: float | None = None
         self._next = 0.0
-        self.flash = 0.0
 
     def _launch(self) -> None:
         r = self.rnd
@@ -387,7 +386,6 @@ class Fireworks:
             h = (hue + (0.5 if two and i % 2 else 0)) % 1.0
             life = r.uniform(1.2, 2.0)
             self.sparks.append([x, y, math.cos(a) * s, math.sin(a) * s, life, h, life])
-        self.flash = 1.0
 
     def render(self, ctx: RenderContext) -> Image.Image:
         dt = 0.0 if self._last is None or ctx.t - self._last > 1 else ctx.t - self._last
@@ -409,11 +407,9 @@ class Fireworks:
             sp[3] = sp[3] * (1 - 1.6 * dt) + self.GRAVITY * dt
             sp[4] -= dt
         self.sparks = [s for s in self.sparks if s[4] > 0 and -5 < s[0] < 69 and s[1] < 70]
-        self.flash = max(0.0, self.flash - dt * 2.5)
         k = ctx.scale
         W, H = ctx.width, ctx.height
-        g = int(6 * self.flash)
-        img = Image.new("RGB", (W, H), (g, g, int(g * 1.5)))
+        img = Image.new("RGB", (W, H))  # the sky stays dark: no flash of the whole panel on a burst
         draw = ImageDraw.Draw(img)
         for x, y, _, _, _ in self.rockets:
             x, y = int(x), int(y)
