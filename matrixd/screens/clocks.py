@@ -86,12 +86,12 @@ class WordClock:
 
 
 class AnalogClock:
-    """A round face drawn four times larger and scaled down, so the hands are smooth."""
+    """A round face drawn three times larger and scaled down, so the hands are smooth."""
 
-    SS = 4
+    SS = 3
 
     def fps(self, ctx: RenderContext) -> float:
-        return 20.0
+        return 15.0
 
     def render(self, ctx: RenderContext) -> Image.Image:
         W, H, ss = ctx.width, ctx.height, self.SS
