@@ -157,3 +157,4 @@ class AppState:
     pet: Any = None  # pet.Pet
     stats: Any = None  # stats.ListeningStats
     game: Any = None  # games.Arcade
+    toast: Any = None  # screens.toast.Toast: a short notice over the screen (Home Assistant)

@@ -21,6 +21,7 @@ from ..config import SettingsStore
 from ..scheduler import choose_screen
 from ..screens import RenderContext, Screen
 from ..screens.base import MOTION_FPS, approach, ease
+from ..screens.toast import draw as draw_toast
 from ..state import AppState
 from .driver import Driver
 
@@ -87,8 +88,14 @@ class Compositor:
             else:
                 frame = Image.blend(self._fade_from, frame, ease(alpha))
         self._last_frame = frame
+        toast = self.state.toast
+        if toast is not None:  # drawn over the result, so screen fades underneath stay smooth
+            if t >= toast.until:
+                self.state.toast = toast = None
+            else:
+                frame = draw_toast(frame, ctx, toast)
         self.frames_rendered += 1
-        busy = self._fade_from is not None or (
+        busy = toast is not None or self._fade_from is not None or (
             self._brightness is not None and abs(self._brightness - self.auto.target(t)) > 0.5)
         self.wanted_fps = min(self.fps, MOTION_FPS if busy else self.screens[key].fps(ctx))
         return frame

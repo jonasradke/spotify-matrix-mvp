@@ -207,6 +207,13 @@ def handle_command(suffix: str, payload: str, store: SettingsStore, state: AppSt
         except ValueError:
             return False
         return isinstance(data, dict) and state.info.update(data, now())
+    if suffix == "toast/set":
+        from .screens.toast import Toast
+
+        toast = Toast.parse(payload, now())
+        if toast is not None:
+            state.toast = toast
+        return toast is not None
     if suffix == "idle/set" and payload in IDLE_MODES:
         store.update({"idle": {"mode": IDLE_MODES[payload]}})
         return True

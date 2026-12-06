@@ -4,6 +4,7 @@ import random
 from datetime import date, datetime
 
 import pytest
+from PIL import Image
 from fastapi.testclient import TestClient
 
 from matrixd import fonts
@@ -211,3 +212,31 @@ def test_fun_api(tmp_path):
         ws.send_json({"quit": True})
         while status["game"] is not None:  # the game ended; close only after the last message
             status = ws.receive_json()
+
+
+def test_toast_from_mqtt_shows_over_the_screen_and_goes(tmp_path):
+    from matrixd.config import SettingsStore
+    from matrixd.display.compositor import Compositor
+    from matrixd.mqtt import handle_command
+
+    st = AppState()
+    store = SettingsStore(tmp_path / "s.json")
+    st.switched_off = True  # shows even on a switched-off panel
+    comp = Compositor(EmulatorDriver(64, 64), store, st, default_screens(), clock=lambda: NOW)
+    assert not handle_command("toast/set", '{"text": ""}', store, st, now=lambda: 10.0)
+    assert handle_command("toast/set", '{"text": "Groß", "icon": "rolladen_gross"}', store, st, now=lambda: 10.0)
+    assert _lit(comp.render_frame(11.0)) > 40
+    assert comp.wanted_fps > 10
+    assert _lit(comp.render_frame(13.0)) == 0 and st.toast is None
+    assert handle_command("toast/set", "Hallo", store, st, now=lambda: 20.0)
+    assert st.toast.text == "Hallo" and st.toast.icon is None
+
+
+@pytest.mark.parametrize("icon", ("rolladen_gross", "rolladen_klein", "rolladen_beide"))
+def test_toast_blind_icons_render_at_both_sizes(icon):
+    from matrixd.screens.toast import Toast, draw
+
+    for size in (64, 128):
+        ctx = RenderContext(size, size, NOW, 1.0, Settings(), AppState())
+        img = draw(Image.new("RGB", (size, size)), ctx, Toast("Beide", icon, 0.0, 5.0))
+        assert _lit(img) > 30
