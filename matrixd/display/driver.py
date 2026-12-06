@@ -109,7 +109,10 @@ class EmulatorDriver:
     def _lut(self, brightness: int) -> list[int]:
         lut = self._luts.get(brightness)
         if lut is None:
-            lut = self._luts[brightness] = [v * brightness // 100 for v in range(256)] * 3
+            # LEDs look much brighter to the eye than their duty cycle: a screen shows low
+            # brightness perceptually (8 % -> about 40 %), so the preview is not near-black at night
+            f = (brightness / 100) ** 0.4
+            lut = self._luts[brightness] = [int(v * f) for v in range(256)] * 3
         return lut
 
     def clear(self) -> None:

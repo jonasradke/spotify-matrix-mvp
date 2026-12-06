@@ -115,7 +115,7 @@ def test_emulator_applies_brightness():
     drv = EmulatorDriver(2, 1)
     drv.show(Image.new("RGB", (2, 1), (200, 100, 0)), 50)
     _, data = drv.snapshot()
-    assert data[:3] == bytes([100, 50, 0])
+    assert data[:3] == bytes([151, 75, 0])  # perceptual: half brightness looks like 76 %
 
 
 def test_api_and_preview_stream(tmp_path):
