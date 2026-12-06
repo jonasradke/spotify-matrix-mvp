@@ -34,7 +34,10 @@ from .. import spotify_app as spotify_app_module
 from ..auth import COOKIE, SESSION_DAYS, Auth, LoginLimiter, Pairing
 from ..config import SettingsStore
 from ..display.driver import EmulatorDriver
+from ..countdown import upcoming
+from ..screens import RenderContext
 from ..sources.rain import describe, where
+from . import looks
 from ..sources.spotify import SpotifyAuthError
 from ..state import AppState
 
@@ -302,7 +305,40 @@ def create_app(
             "calibrate_left": round(max(0.0, state.calibrate_until - time.monotonic()), 1),
             "tuning": state.tuning,
             "refresh": state.refresh_info,
+            "fun": _fun_state(),
         }
+
+    def _fun_state() -> dict:
+        """Pet, listening stats, countdowns and the game, for the web UI."""
+        now = datetime.now()
+        pet = None
+        if state.pet is not None:
+            pet = state.pet.summary()
+            screen = compositor.screens.get("pet") if compositor else None
+            if screen is not None:
+                ctx = RenderContext(preview.width, preview.height, now, time.monotonic(), store.current, state)
+                pet["mood"] = screen.mood(ctx)
+        return {
+            "pet": pet,
+            "stats": state.stats.summary(now.date()) if state.stats is not None else None,
+            "countdowns": upcoming(store.current.idle.countdowns, now.date()),
+            "game": state.game.status() if state.game is not None else None,
+        }
+
+    @app.post("/api/pet/{action}", dependencies=user)
+    def pet_action(action: str) -> dict:
+        if state.pet is None or action not in ("feed", "pet"):
+            raise HTTPException(404, "Unbekannt")
+        state.pet.feed() if action == "feed" else state.pet.pet()
+        return {"ok": True}
+
+    @app.get("/api/looks/{kind}/{look}.gif", dependencies=user)
+    async def look_preview(kind: str, look: str) -> Response:
+        try:
+            data = await asyncio.to_thread(looks.render, kind, look, store.current, (preview.width, preview.height))
+        except KeyError:
+            raise HTTPException(404, "Unbekannt")
+        return Response(data, media_type="image/gif", headers={"Cache-Control": "max-age=3600"})
 
     def _auto_state() -> dict:
         """Automatic brightness: what it shows now, from what, and how long a manual value holds."""
@@ -559,6 +595,52 @@ def create_app(
         if spotify_source:
             spotify_source.wake()
         return {"ok": True}
+
+    # --- games ---------------------------------------------------------------------
+
+    @app.websocket("/ws/game")
+    async def ws_game(ws: WebSocket) -> None:
+        """The phone as a controller: {"start": "snake"}, {"key": "left"}, {"quit": true};
+        sends the game status (score, game over, high scores) whenever it changes."""
+        origin = ws.headers.get("origin")
+        if (auth is not None and not auth.valid_session(ws.cookies.get(COOKIE))) or \
+                (origin and urlparse(origin).netloc != ws.headers.get("host")) or state.game is None:
+            await ws.close(code=4401)
+            return
+        await ws.accept()
+        arcade = state.game
+
+        async def push() -> None:
+            last = None
+            while True:
+                arcade.playing(time.monotonic())  # ends an abandoned game
+                status = arcade.status()
+                if status != last:
+                    await ws.send_json(status)
+                    last = status
+                await asyncio.sleep(0.15)
+
+        async def receive() -> None:
+            while True:
+                msg = await ws.receive_json()
+                if not isinstance(msg, dict):
+                    continue
+                if isinstance(msg.get("start"), str):
+                    arcade.start(msg["start"])
+                elif isinstance(msg.get("key"), str):
+                    arcade.key(msg["key"])
+                elif msg.get("quit"):
+                    arcade.quit()
+
+        tasks = [asyncio.create_task(push()), asyncio.create_task(receive())]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     # --- live preview --------------------------------------------------------------
 

@@ -8,6 +8,7 @@ import {
   Section,
   Segmented,
 } from "@/components/common";
+import { ChoiceGrid, CountdownEditor, PetCard } from "@/components/fun";
 import { LivePreview } from "@/components/preview";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,8 +17,11 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import {
   AMBIENT_OPTIONS,
+  CLOCK_OPTIONS,
   FONTS,
   IDLE_OPTIONS,
+  lookUrl,
+  MIX_OPTIONS,
   patchSettings,
   type DeepPartial,
   type FontFamily,
@@ -118,6 +122,22 @@ function LyricsOffset({
   );
 }
 
+function PetName({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Row label="Name">
+      <Input
+        aria-label="Name des Haustiers"
+        className="w-40"
+        maxLength={12}
+        defaultValue={value}
+        key={value}
+        onBlur={(e) => e.target.value.trim() && e.target.value !== value && onChange(e.target.value.trim())}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+      />
+    </Row>
+  );
+}
+
 /** How the Matrix looks. Every control saves itself; the preview beside it shows the result. */
 export function DisplayPage() {
   const { state, refresh } = useStore();
@@ -129,6 +149,8 @@ export function DisplayPage() {
       .then(refresh)
       .catch(() => {});
   const quietOn = i.quiet_start !== i.quiet_end;
+  const look = (kind: "clock" | "ambient" | "idle", id: string) =>
+    lookUrl(kind, id, i.color, d.font);
 
   return (
     <>
@@ -222,18 +244,48 @@ export function DisplayPage() {
 
           <Section
             title="Ohne Musik"
-            description="Was die Matrix zeigt, wenn nichts läuft. Uhr + Info zeigt unter der Uhr das Datum, das Wetter, Regen und das Raumklima; Ambient zeigt ruhige, bewegte Muster."
+            description="Was die Matrix zeigt, wenn keine Musik läuft. Die Bilder zeigen, wie es auf den LEDs aussieht."
           >
-            <Segmented
+            <ChoiceGrid
               label="Ohne Musik"
               value={i.mode}
               options={IDLE_OPTIONS}
+              className="grid-cols-3 sm:grid-cols-3 lg:grid-cols-3"
+              image={(m) =>
+                m === "clock"
+                  ? look("clock", i.clock)
+                  : m === "clock_info"
+                    ? look("idle", "clock_info")
+                    : m === "ambient"
+                      ? look("ambient", i.ambient === "shuffle" ? "aurora" : i.ambient)
+                      : m === "pet"
+                        ? look("idle", "pet")
+                        : m === "mix"
+                          ? look("clock", "scene")
+                          : null
+              }
               onChange={(v) => save({ idle: { mode: v } })}
             />
+            {i.mode === "clock" && (
+              <div className="grid gap-2">
+                <h3 className="text-sm font-medium">Zifferblatt</h3>
+                <ChoiceGrid
+                  label="Zifferblatt"
+                  value={i.clock}
+                  options={CLOCK_OPTIONS}
+                  image={(c) => look("clock", c)}
+                  onChange={(v) => save({ idle: { clock: v } })}
+                />
+                <p className="text-sm text-muted-foreground">
+                  Die Landschaft folgt der Sonne und dem Wetter von Home Assistant.
+                </p>
+              </div>
+            )}
             {i.mode === "clock_info" && (
               <InfoStatus info={state.info} ha={state.ha} />
             )}
-            {i.mode === "clock_info" && (
+            {(i.mode === "clock_info" || i.mode === "pet" || i.mode === "mix" ||
+              (i.mode === "clock" && i.clock === "scene")) && (
               <Row
                 label="Regenwarnung"
                 htmlFor="rain"
@@ -254,21 +306,79 @@ export function DisplayPage() {
               </Row>
             )}
             {i.mode === "ambient" && (
-              <Row label="Muster">
-                <Segmented
+              <div className="grid gap-2">
+                <h3 className="text-sm font-medium">Muster</h3>
+                <ChoiceGrid
                   label="Muster"
                   value={i.ambient}
-                  options={AMBIENT_OPTIONS}
+                  options={[...AMBIENT_OPTIONS, ["shuffle", "Alle im Wechsel"]] as const}
+                  image={(a) => (a === "shuffle" ? null : look("ambient", a))}
                   onChange={(v) => save({ idle: { ambient: v } })}
                 />
-              </Row>
+              </div>
+            )}
+            {i.mode === "pet" && state.fun.pet && (
+              <>
+                <PetName value={i.pet_name} onChange={(v) => save({ idle: { pet_name: v } })} />
+                <PetCard pet={state.fun.pet} name={i.pet_name} />
+              </>
+            )}
+            {i.mode === "mix" && (
+              <div className="grid gap-3">
+                <h3 className="text-sm font-medium">Im Wechsel</h3>
+                <ChoiceGrid
+                  label="Im Wechsel"
+                  value={i.mix}
+                  options={MIX_OPTIONS}
+                  onChange={(v) =>
+                    save({
+                      idle: {
+                        mix: (i.mix.includes(v)
+                          ? i.mix.length > 1
+                            ? i.mix.filter((x) => x !== v)
+                            : i.mix
+                          : MIX_OPTIONS.map(([id]) => id).filter((id) => id === v || i.mix.includes(id))) as never,
+                      },
+                    })
+                  }
+                />
+                <Row label="Jedes Bild">
+                  <Segmented
+                    label="Jedes Bild"
+                    value={String(i.mix_minutes)}
+                    options={[
+                      ["1", "1 min"],
+                      ["5", "5 min"],
+                      ["15", "15 min"],
+                      ["60", "1 h"],
+                    ]}
+                    onChange={(v) => save({ idle: { mix_minutes: Number(v) } })}
+                  />
+                </Row>
+              </div>
             )}
             {i.mode !== "off" && (
-              <Row label={i.mode === "ambient" ? "Farbe" : "Farbe der Uhr"}>
+              <Row label={i.mode === "ambient" ? "Farbe" : i.mode === "pet" ? "Farbe (auch das Haustier)" : "Farbe der Uhr"}>
                 <ColorSwatch
                   value={i.color}
                   label="Farbe der Uhr"
                   onChange={(v) => save({ idle: { color: v } })}
+                />
+              </Row>
+            )}
+          </Section>
+
+          <Section
+            title="Countdowns"
+            description="Tage bis zum Urlaub, Geburtstag oder Konzert. Der nächste steht auf Uhr + Info; im Wechsel gibt es ihn groß, am Tag selbst mit Feuerwerk."
+          >
+            <CountdownEditor settings={state.settings} />
+            {i.countdowns.length > 0 && (
+              <Row label="Auf Uhr + Info zeigen" htmlFor="cdInfo" hint="Ab 100 Tagen vorher">
+                <Switch
+                  id="cdInfo"
+                  checked={i.countdown_info}
+                  onCheckedChange={(v) => save({ idle: { countdown_info: v } })}
                 />
               </Row>
             )}

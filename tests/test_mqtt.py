@@ -20,7 +20,7 @@ def test_discovery_payloads():
     assert all(c["device"]["identifiers"] == ["matrixd_matrix"] for c in d.values())
     assert "homeassistant/select/matrix/mode/config" not in d  # one on/off and one idle choice
     assert "homeassistant/select/matrix/mode/config" in retired_topics(MqttConfig("h"))
-    assert d["homeassistant/select/matrix/idle/config"]["options"] == ["Uhr", "Uhr + Info", "Ambient", "Dunkel"]
+    assert d["homeassistant/select/matrix/idle/config"]["options"] == ["Uhr", "Uhr + Info", "Ambient", "Haustier", "Abwechselnd", "Dunkel"]
     json.dumps(d)  # serialisable
     assert MqttConfig.node_from_hostname("Matrix-Zero") == "matrix_zero"
 

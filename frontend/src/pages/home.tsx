@@ -14,7 +14,6 @@ import {
   Dot,
   DisplayErrorAlert,
   PageTitle,
-  Segmented,
 } from "@/components/common";
 import { Preview, SCREENS, useLive } from "@/components/preview";
 import { Button } from "@/components/ui/button";
@@ -30,6 +29,7 @@ import {
   type NowPlaying,
 } from "@/lib/api";
 import { go } from "@/lib/nav";
+import { ChoiceGrid, PetCard, StatsCard } from "@/components/fun";
 import { useStore } from "@/lib/store";
 
 /** "What is the Matrix showing, and how do I change it?" The panel itself is the biggest thing. */
@@ -67,10 +67,35 @@ export function HomePage() {
               <ShowBlock />
               <BrightnessBlock />
             </div>
+            <FunCards />
             <LookRow />
           </div>
         </div>
       </div>
+    </>
+  );
+}
+
+/** The pet (when it is shown) and today's music. */
+function FunCards() {
+  const { state } = useStore();
+  if (!state) return null;
+  const i = state.settings.idle;
+  const { pet, stats } = state.fun;
+  const petShown = i.mode === "pet" || (i.mode === "mix" && i.mix.includes("pet"));
+  return (
+    <>
+      {pet && petShown && (
+        <div className="rounded-2xl bg-card p-5">
+          <PetCard pet={pet} name={i.pet_name} />
+        </div>
+      )}
+      {stats && stats.week_minutes > 0 && (
+        <div className="grid gap-3 rounded-2xl bg-card p-5">
+          <h2 className="text-sm font-medium">Heute gehört</h2>
+          <StatsCard stats={stats} />
+        </div>
+      )}
     </>
   );
 }
@@ -244,6 +269,8 @@ const IDLE_HINT: Record<IdleMode, string> = {
     "Läuft Musik, zeigt die Matrix das Cover – sonst Uhr, Wetter und Raumklima.",
   ambient:
     "Läuft Musik, zeigt die Matrix das Cover – sonst ruhige, bewegte Muster.",
+  pet: "Läuft Musik, zeigt die Matrix das Cover – sonst lebt hier dein Haustier.",
+  mix: "Läuft Musik, zeigt die Matrix das Cover – sonst wechseln sich deine Lieblingsbilder ab.",
   off: "Läuft Musik, zeigt die Matrix das Cover – sonst bleibt sie dunkel.",
 };
 
@@ -286,10 +313,11 @@ function ShowBlock() {
       {on && (
         <div className="grid gap-2">
           <h3 className="text-sm text-muted-foreground">Ohne Musik</h3>
-          <Segmented
+          <ChoiceGrid
             label="Ohne Musik"
             value={idle}
             options={IDLE_OPTIONS}
+            className="grid-cols-3 sm:grid-cols-3 lg:grid-cols-3"
             onChange={(v) =>
               patchSettings({ idle: { mode: v } })
                 .then(refresh)

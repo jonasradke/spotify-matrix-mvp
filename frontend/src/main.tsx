@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { fontsReady } from "@/lib/fonts-ready";
-import { PaletteIcon, RadioIcon, Settings2Icon } from "lucide-react";
+import { Gamepad2Icon, PaletteIcon, RadioIcon, Settings2Icon } from "lucide-react";
 import { toast } from "sonner";
 
 import "./index.css";
@@ -20,12 +20,14 @@ import { StoreProvider, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { DisplayPage } from "@/pages/display";
 import { HomePage } from "@/pages/home";
+import { PlayPage } from "@/pages/play";
 import { SettingsPage } from "@/pages/settings";
 
-/** Three places: what is on now, how it looks, everything else. */
+/** Four places: what is on now, how it looks, games, everything else. */
 const TABS = [
   { id: "home", label: "Jetzt", icon: RadioIcon },
   { id: "display", label: "Anzeige", icon: PaletteIcon },
+  { id: "play", label: "Spielen", icon: Gamepad2Icon },
   { id: "settings", label: "Einstellungen", icon: Settings2Icon },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -43,6 +45,7 @@ function parse(): Route {
   if (h in LEGACY) h = LEGACY[h];
   const [tab, area] = h.split("/");
   if (tab === "display") return { tab: "display", area: null };
+  if (tab === "play") return { tab: "play", area: null };
   if (tab === "settings") return { tab: "settings", area: area || null };
   return { tab: "home", area: null };
 }
@@ -155,11 +158,12 @@ function App() {
       <main className="mx-auto max-w-6xl px-4 py-6 md:px-6 md:py-10">
         {route.tab === "home" && <HomePage />}
         {route.tab === "display" && <DisplayPage />}
+        {route.tab === "play" && <PlayPage />}
         {route.tab === "settings" && <SettingsPage area={route.area} />}
       </main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
         aria-label="Bereiche"
       >
         {TABS.map((t) => (

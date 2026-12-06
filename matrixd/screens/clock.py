@@ -16,15 +16,23 @@ def time_font(width: int, max_h: int, k: int = 1, fam: str | None = None) -> tup
 
 
 class ClockScreen(Screen):
-    """Large HH:MM in the middle of the panel."""
+    """Large HH:MM in the middle of the panel, or one of the other faces (setting idle.clock)."""
 
     def __init__(self) -> None:
+        from .clocks import AnalogClock, BinaryClock, SceneClock, WordClock
         self._fade = Crossfade(TICK_FADE_S)
+        self.faces = {"words": WordClock(), "analog": AnalogClock(), "binary": BinaryClock(), "scene": SceneClock()}
 
     def fps(self, ctx: RenderContext) -> float:
+        face = self.faces.get(ctx.settings.idle.clock)
+        if face is not None:
+            return face.fps(ctx)
         return MOTION_FPS if self._fade.active else IDLE_FPS
 
     def render(self, ctx: RenderContext) -> Image.Image:
+        face = self.faces.get(ctx.settings.idle.clock)
+        if face is not None:
+            return face.render(ctx)
         return self._fade.apply((ctx.now.strftime("%H:%M"), ctx.settings.idle.color, ctx.width), self._draw(ctx), ctx.t)
 
     def _draw(self, ctx: RenderContext) -> Image.Image:

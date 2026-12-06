@@ -154,3 +154,6 @@ class AppState:
     refresh_info: dict = field(default_factory=dict)  # measured refresh rates (display/refresh.py)
     display_error: Optional[str] = None  # the LED panel is not running; web UI and preview still are
     extras: dict = field(default_factory=dict)
+    pet: Any = None  # pet.Pet
+    stats: Any = None  # stats.ListeningStats
+    game: Any = None  # games.Arcade

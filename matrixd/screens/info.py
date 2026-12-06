@@ -11,7 +11,11 @@ from PIL import Image, ImageDraw
 from .. import fonts
 from .base import IDLE_FPS, MOTION_FPS, Crossfade, RenderContext, Screen, dim, hex_rgb
 from .clock import TICK_FADE_S, WEEKDAYS_DE, time_font
+from ..countdown import upcoming
 from ..sources.rain import MAX_AGE_S as RAIN_MAX_AGE
+
+COUNTDOWN_DAYS = 100  # a countdown shows as a line on "Uhr + Info" from this many days ahead
+_BONUS_SIDE = {"rain", "pour", "star", "gift", "plane", "cake", "heart", "tree", "party"}
 
 # 9x9 pixel icons, drawn k times larger. Letters are colours (see _INK), "." is dark.
 _ICONS = {
@@ -147,9 +151,88 @@ _ICONS = {
         ".h.h.h.h.",
         ".hhh.hhh.",
     ],
+    # countdown icons
+    "star": [
+        "....y....",
+        "....y....",
+        "...yyy...",
+        "yyyyyyyyy",
+        ".yyyyyyy.",
+        "..yyyyy..",
+        "..yy.yy..",
+        ".yy...yy.",
+        ".y.....y.",
+    ],
+    "gift": [
+        "..r...r..",
+        "...r.r...",
+        "rrrrrrrrr",
+        "rrrryrrrr",
+        "....y....",
+        "pppp.pppp",
+        "pppp.pppp",
+        "pppp.pppp",
+        "pppp.pppp",
+    ],
+    "plane": [
+        "....w....",
+        "....w....",
+        "...www...",
+        ".wwwwwww.",
+        "wwwwwwwww",
+        "....w....",
+        "....w....",
+        "...www...",
+        "..ww.ww..",
+    ],
+    "cake": [
+        "..y.y.y..",
+        "..r.r.r..",
+        ".wwwwwww.",
+        ".ppppppp.",
+        ".wwwwwww.",
+        "ppppppppp",
+        "ppppppppp",
+        "wwwwwwwww",
+        ".........",
+    ],
+    "heart": [
+        ".........",
+        ".rr...rr.",
+        "rrrr.rrrr",
+        "rrrrrrrrr",
+        "rrrrrrrrr",
+        ".rrrrrrr.",
+        "..rrrrr..",
+        "...rrr...",
+        "....r....",
+    ],
+    "tree": [
+        "....y....",
+        "...ttt...",
+        "..ttrtt..",
+        "...ttt...",
+        "..ttttt..",
+        ".tttyttt.",
+        "ttttttttt",
+        "....h....",
+        "...hhh...",
+    ],
+    "party": [
+        "y.....b..",
+        "..r......",
+        "......y..",
+        ".b..p....",
+        "....pp..r",
+        "...pppp..",
+        "..ppyppp.",
+        ".pppppppp",
+        "ppppppppp",
+    ],
 }
 _INK = {"y": (255, 190, 30), "m": (200, 205, 255), "w": (220, 225, 235), "g": (150, 160, 175),
-        "b": (60, 140, 255), "s": (255, 255, 255)}
+        "b": (60, 140, 255), "s": (255, 255, 255),
+        "r": (240, 50, 60), "p": (230, 90, 200), "t": (40, 170, 70), "h": (140, 90, 50)}
 
 # Home Assistant weather conditions -> icon (day, night)
 _CONDITIONS = {
@@ -224,6 +307,12 @@ class InfoScreen(Screen):
             main = fmt_temp(r["temp"], 1) if "temp" in r else f"{int(r['co2'])}"
             side = "Lüften" if level == 2 else (f"{int(round(r['humidity']))}%" if "humidity" in r else "")
             out.append(("house", ink, main, side))
+        if ctx.settings.idle.countdown_info:
+            ahead = [c for c in upcoming(ctx.settings.idle.countdowns, ctx.now.date()) if c["days"] <= COUNTDOWN_DAYS]
+            if ahead:
+                c = ahead[0]
+                main = "Heute!" if c["days"] == 0 else ("Morgen" if c["days"] == 1 else f"{c['days']} T")
+                out.append((c["icon"], {}, main, c["name"]))
         return out
 
     @staticmethod
@@ -264,7 +353,7 @@ class InfoScreen(Screen):
         avail = W - 6 * k - icon - 3 * k
         if rows:
             # the rain row's "bis 15:10" is a bonus: it never makes the other rows smaller
-            row_font = min((fonts.fit(f"{m}  {s}" if s and n not in ("rain", "pour") else m, avail, fonts.get(k).cap)
+            row_font = min((fonts.fit(f"{m}  {s}" if s and n not in _BONUS_SIDE else m, avail, fonts.get(k).cap)
                             for n, _, m, s in rows), key=lambda f: f.cap)
             rows = [(n, ink, m, s if not s or fonts.text_width(f"{m}  {s}", font=row_font) <= avail else "")
                     for n, ink, m, s in rows]

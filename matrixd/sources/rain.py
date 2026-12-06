@@ -111,8 +111,8 @@ class RainSource:
         store.on_change(self._on_settings)
 
     def _on_settings(self, old, new) -> None:
-        if (old.idle.rain, old.idle.mode, old.system.latitude, old.system.longitude) != (
-                new.idle.rain, new.idle.mode, new.system.latitude, new.system.longitude):
+        if (old.idle.rain, old.idle.mode, old.idle.clock, old.system.latitude, old.system.longitude) != (
+                new.idle.rain, new.idle.mode, new.idle.clock, new.system.latitude, new.system.longitude):
             self._wake.set()
 
     def stop(self) -> None:
@@ -121,7 +121,9 @@ class RainSource:
 
     def wanted(self) -> bool:
         s = self.store.current
-        return s.idle.rain and s.idle.mode == "clock_info"
+        # the info screen shows it; the pet and the landscape react to it
+        return s.idle.rain and (s.idle.mode in ("clock_info", "pet", "mix") or
+                                (s.idle.mode == "clock" and s.idle.clock == "scene"))
 
     async def fetch(self) -> float:
         """One update; returns the seconds until the next."""

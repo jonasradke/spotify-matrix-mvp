@@ -44,7 +44,13 @@ export type Settings = {
   idle: {
     mode: IdleMode;
     color: string;
+    clock: ClockStyle;
     ambient: AmbientStyle;
+    pet_name: string;
+    mix: MixItem[];
+    mix_minutes: number;
+    countdowns: Countdown[];
+    countdown_info: boolean;
     rain: boolean;
     quiet_start: string;
     quiet_end: string;
@@ -72,14 +78,123 @@ export type AutoState =
       paused_left: number;
     };
 
-export type IdleMode = "off" | "clock" | "clock_info" | "ambient";
-export type AmbientStyle = "lava" | "stars" | "life";
+export type IdleMode = "off" | "clock" | "clock_info" | "ambient" | "pet" | "mix";
+export type ClockStyle = "digits" | "words" | "analog" | "binary" | "scene";
+export type AmbientStyle =
+  | "lava"
+  | "stars"
+  | "life"
+  | "fire"
+  | "aurora"
+  | "plasma"
+  | "fireworks"
+  | "aquarium"
+  | "code"
+  | "shuffle";
+export type MixItem =
+  | "info"
+  | "digits"
+  | "words"
+  | "analog"
+  | "binary"
+  | "scene"
+  | "ambient"
+  | "pet"
+  | "stats"
+  | "countdown";
+export type CountdownIcon =
+  "star" | "gift" | "plane" | "cake" | "heart" | "tree" | "party";
+export type Countdown = {
+  name: string;
+  date: string;
+  icon: CountdownIcon;
+  yearly: boolean;
+};
+
+export const CLOCK_OPTIONS = [
+  ["digits", "Ziffern"],
+  ["words", "Wörter"],
+  ["analog", "Analog"],
+  ["binary", "Binär"],
+  ["scene", "Landschaft"],
+] as const;
 
 export const AMBIENT_OPTIONS = [
   ["lava", "Lava"],
+  ["aurora", "Polarlicht"],
+  ["fire", "Feuer"],
+  ["aquarium", "Aquarium"],
   ["stars", "Sterne"],
+  ["fireworks", "Feuerwerk"],
+  ["plasma", "Plasma"],
+  ["code", "Code"],
   ["life", "Leben"],
 ] as const;
+
+export const MIX_OPTIONS = [
+  ["info", "Uhr + Info"],
+  ["scene", "Landschaft"],
+  ["words", "Wörter"],
+  ["analog", "Analog"],
+  ["digits", "Ziffern"],
+  ["binary", "Binär"],
+  ["ambient", "Ambient"],
+  ["pet", "Haustier"],
+  ["stats", "Musik heute"],
+  ["countdown", "Countdown"],
+] as const;
+
+export const COUNTDOWN_ICONS: readonly (readonly [CountdownIcon, string])[] = [
+  ["star", "⭐"],
+  ["plane", "✈️"],
+  ["gift", "🎁"],
+  ["cake", "🎂"],
+  ["heart", "❤️"],
+  ["tree", "🎄"],
+  ["party", "🎉"],
+];
+
+/** An animated preview of a look, rendered by the panel. */
+export const lookUrl = (kind: "clock" | "ambient" | "idle", id: string, color: string, font: string) =>
+  `/api/looks/${kind}/${id}.gif?c=${color.slice(1)}&f=${font}`;
+
+export type PetState = {
+  hunger: number;
+  hungry: boolean;
+  fed: number;
+  age_days: number;
+  meals: number;
+  pets: number;
+  mood?: string;
+};
+
+export type StatsState = {
+  minutes: number;
+  plays: number;
+  top_artist: string | null;
+  top_track: { track: string; artist: string; plays: number } | null;
+  week: { date: string; minutes: number }[];
+  week_minutes: number;
+  week_artists: string[];
+};
+
+export type GameName = "snake" | "tetris";
+export type GameStatus = {
+  game: GameName | null;
+  score: number;
+  over: boolean;
+  level: number | null;
+  lines: number | null;
+  high: Record<GameName, number>;
+  new_high: boolean;
+};
+
+export type FunState = {
+  pet: PetState | null;
+  stats: StatsState | null;
+  countdowns: { name: string; icon: CountdownIcon; days: number; date: string }[];
+  game: GameStatus | null;
+};
 
 /** Weather and room climate from Home Assistant; a part is empty when it is missing or old. */
 export type Info = {
@@ -98,6 +213,8 @@ export const IDLE_OPTIONS = [
   ["clock", "Uhr"],
   ["clock_info", "Uhr + Info"],
   ["ambient", "Ambient"],
+  ["pet", "Haustier"],
+  ["mix", "Abwechselnd"],
   ["off", "Dunkel"],
 ] as const;
 
@@ -125,6 +242,7 @@ export type AppState = {
   calibrate_left: number;
   tuning: Partial<Record<keyof MatrixSettings, number>>;
   refresh: { lowest_hz?: number; median_hz?: number; error?: string };
+  fun: FunState;
 };
 
 export type NowPlaying = {

@@ -2,7 +2,7 @@
 
 Entities (device "Matrix"):
   light       on/off + brightness (off = dark, even while music plays)
-  select      Ohne Musik: Uhr / Uhr + Info / Ambient / Dunkel (music always shows when it plays)
+  select      Ohne Musik: Uhr / Uhr + Info / Ambient / Haustier / Abwechselnd / Dunkel (music always shows when it plays)
   switch      Automatische Helligkeit, Fortschrittsbalken, Songtext, Als Nächstes,
               Bettlicht passt zur Musik
   sensor      Musikfarbe: the cover's colour as #RRGGBB (attribute rgb), "" when no music
@@ -41,8 +41,11 @@ log = logging.getLogger(__name__)
 
 PUBLISH_INTERVAL = 1.0
 
-IDLE_MODES = {"Uhr": "clock", "Uhr + Info": "clock_info", "Ambient": "ambient", "Dunkel": "off"}
+IDLE_MODES = {"Uhr": "clock", "Uhr + Info": "clock_info", "Ambient": "ambient", "Haustier": "pet",
+              "Abwechselnd": "mix", "Dunkel": "off"}
 SCREEN_NAMES = {"now_playing": "Musik", "clock": "Uhr", "clock_info": "Uhr + Info", "ambient": "Ambient",
+                "pet": "Haustier", "mix": "Abwechselnd", "game": "Spiel", "stats": "Musik heute",
+                "countdown": "Countdown",
                 "off": "Aus",
                 "hello": "Startbildschirm", "test": "Testbild", "calibrate": "Panels angleichen",
                 "updating": "Update", "setup": "Einrichtung"}
@@ -161,7 +164,8 @@ def snapshot(store: SettingsStore, state: AppState, screen: str | None, t: float
 def light_color(rgb: tuple[int, int, int]) -> tuple[int, int, int]:
     """The cover's accent made fit for a lamp: full brightness, clearly coloured."""
     h, sat, _ = colorsys.rgb_to_hsv(*(c / 255 for c in rgb))
-    r, g, b = colorsys.hsv_to_rgb(h, max(sat, 0.55) if sat > 0.08 else 0.0, 1.0)
+    # saturated: a lamp makes every colour look paler than the cover does
+    r, g, b = colorsys.hsv_to_rgb(h, max(sat, 0.7) if sat > 0.08 else 0.0, 1.0)
     return round(r * 255), round(g * 255), round(b * 255)
 
 

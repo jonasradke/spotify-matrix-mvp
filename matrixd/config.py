@@ -22,8 +22,13 @@ FONT_FAMILIES = tuple(_FONTS)
 
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-IDLE_MODES = ("off", "clock", "clock_info", "ambient")
-AMBIENT_STYLES = ("lava", "stars", "life")
+IDLE_MODES = ("off", "clock", "clock_info", "ambient", "pet", "mix")
+CLOCK_STYLES = ("digits", "words", "analog", "binary", "scene")
+AMBIENT_STYLES = ("lava", "stars", "life", "fire", "aurora", "plasma", "fireworks", "aquarium", "code", "shuffle")
+# what "Abwechselnd" (idle mode "mix") can rotate through
+MIX_ITEMS = ("info", "digits", "words", "analog", "binary", "scene", "ambient", "pet", "stats", "countdown")
+COUNTDOWN_ICONS = ("star", "gift", "plane", "cake", "heart", "tree", "party")
+DATE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
 _IDLE_RENAMED = {"clock_date": "clock_info"}  # older settings files
 HARDWARE_MAPPINGS = ("adafruit-hat-pwm", "adafruit-hat", "regular", "regular-pi1")
 
@@ -125,11 +130,49 @@ class DisplaySettings:
         )
 
 
+BRANCH = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
+
+
+def _name(v: Any, default: str) -> str:
+    """A device name: printable, single spaces, at most 32 characters."""
+    if not isinstance(v, str):
+        return default
+    v = " ".join("".join(ch for ch in v if ch.isprintable()).split())[:32].strip()
+    return v or default
+
+
+def _countdowns(value: Any) -> list:
+    """Up to 8 dates to count down to: {name, date (YYYY-MM-DD), icon, yearly}."""
+    if not isinstance(value, list):
+        return []
+    out = []
+    for c in value[:8]:
+        if not isinstance(c, dict) or not isinstance(c.get("date"), str) or not DATE.match(c["date"]):
+            continue
+        out.append({"name": _name(c.get("name"), "Countdown")[:24], "date": c["date"],
+                    "icon": _choice(c.get("icon"), "star", COUNTDOWN_ICONS), "yearly": _bool(c.get("yearly"), False)})
+    return out
+
+
+def _items(value: Any, default: list) -> list:
+    if not isinstance(value, list):
+        return list(default)
+    out = [v for v in dict.fromkeys(value) if v in MIX_ITEMS]
+    return out or list(default)
+
+
 @dataclass
 class IdleSettings:
-    mode: str = "clock"  # off | clock | clock_info (clock with date, weather and room climate) | ambient
+    # off | clock | clock_info (clock with date, weather and room climate) | ambient | pet | mix (rotates)
+    mode: str = "clock"
     color: str = "#1ED760"
-    ambient: str = "lava"  # lava | stars | life
+    clock: str = "digits"  # face of "Uhr": digits | words | analog | binary | scene
+    ambient: str = "lava"  # see AMBIENT_STYLES; shuffle = a different one every few minutes
+    pet_name: str = "Pixel"
+    mix: list = field(default_factory=lambda: ["info", "scene", "ambient", "pet"])
+    mix_minutes: int = 5
+    countdowns: list = field(default_factory=list)
+    countdown_info: bool = True  # the next countdown as a line on "Uhr + Info"
     rain: bool = True  # rain warning on "Uhr + Info" (DWD radar, needs the place)
     # Idle screen is hidden between quiet_start and quiet_end. Equal = disabled.
     quiet_start: str = "00:00"
@@ -141,7 +184,13 @@ class IdleSettings:
         return cls(
             mode=_choice(_IDLE_RENAMED.get(d.get("mode"), d.get("mode")), x.mode, IDLE_MODES),
             color=_color(d.get("color"), x.color),
+            clock=_choice(d.get("clock"), x.clock, CLOCK_STYLES),
             ambient=_choice(d.get("ambient"), x.ambient, AMBIENT_STYLES),
+            pet_name=_name(d.get("pet_name"), x.pet_name)[:12].strip() or x.pet_name,
+            mix=_items(d.get("mix"), x.mix),
+            mix_minutes=_int(d.get("mix_minutes"), x.mix_minutes, 1, 60),
+            countdowns=_countdowns(d.get("countdowns")),
+            countdown_info=_bool(d.get("countdown_info"), x.countdown_info),
             rain=_bool(d.get("rain"), x.rain),
             quiet_start=_time(d.get("quiet_start"), x.quiet_start),
             quiet_end=_time(d.get("quiet_end"), x.quiet_end),
@@ -198,17 +247,6 @@ class MatrixSettings:
             show_refresh_rate=_bool(d.get("show_refresh_rate"), x.show_refresh_rate),
             auto_tune=_bool(d.get("auto_tune"), x.auto_tune),
         )
-
-
-BRANCH = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
-
-
-def _name(v: Any, default: str) -> str:
-    """A device name: printable, single spaces, at most 32 characters."""
-    if not isinstance(v, str):
-        return default
-    v = " ".join("".join(ch for ch in v if ch.isprintable()).split())[:32].strip()
-    return v or default
 
 
 @dataclass

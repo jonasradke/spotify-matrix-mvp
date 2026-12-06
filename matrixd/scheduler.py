@@ -1,6 +1,6 @@
 """Decides which screen is on the panel right now. Pure function, easy to test.
 
-Priority: updating > pairing code > calibration / test pattern / startup screen >
+Priority: updating > pairing code > calibration / test pattern / startup screen > game >
 switched off > now playing > idle screen (unless quiet hours) > off.
 """
 
@@ -11,8 +11,8 @@ from datetime import datetime
 from .config import Settings
 from .state import AppState
 
-SCREEN_KEYS = ("updating", "setup", "calibrate", "test", "hello", "now_playing", "clock", "clock_info", "ambient",
-               "off")
+SCREEN_KEYS = ("updating", "setup", "calibrate", "test", "hello", "game", "now_playing", "clock", "clock_info",
+               "ambient", "pet", "mix", "stats", "countdown", "off")
 PAUSE_GRACE_S = 2.0  # stay on the cover this long after pausing (no clock flash when skipping)
 
 
@@ -41,6 +41,8 @@ def choose_screen(settings: Settings, state: AppState, now: datetime, monotonic:
         return "test"
     if monotonic < state.hello_until:
         return "hello"
+    if state.game is not None and state.game.playing(monotonic):
+        return "game"  # a game started from the phone wins over everything but the system screens
     if state.switched_off:
         return "off"
     pb = state.playback
