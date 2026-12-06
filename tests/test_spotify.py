@@ -216,6 +216,23 @@ def test_now_playing_without_art_shows_title():
     assert img.getbbox() is not None
 
 
+def test_next_song_keeps_old_cover_while_new_one_loads():
+    from matrixd.screens.now_playing import ART_FADE_S, ART_WAIT_S
+
+    screen = NowPlayingScreen()
+    blue = Image.new("RGB", (64, 64), (0, 0, 255))
+    st = AppState(playback=Playback(track="A", track_id="a", art=blue, art_url="u1", is_playing=True))
+    screen.render(RenderContext(64, 64, None, 0.0, Settings(), st))
+    st.playback = Playback(track="B", track_id="b", art_url="u2", is_playing=True)  # cover not here yet
+    for t in (0.5, 1.0, ART_WAIT_S - 0.1):
+        assert screen.render(RenderContext(64, 64, None, t, Settings(), st)).getpixel((5, 5)) == (0, 0, 255)
+    st.playback.art = Image.new("RGB", (64, 64), (255, 0, 0))
+    t = ART_WAIT_S
+    screen.render(RenderContext(64, 64, None, t, Settings(), st))
+    img = screen.render(RenderContext(64, 64, None, t + ART_FADE_S + 0.1, Settings(), st))
+    assert img.getpixel((5, 5)) == (255, 0, 0)
+
+
 def test_api_now_playing_and_commands(tmp_path):
     from fastapi.testclient import TestClient
 

@@ -11,6 +11,7 @@ PAUSE_DIM = 0.45  # cover brightness while paused
 DIM_DOWN = (1 - PAUSE_DIM) / PAUSE_GRACE_S  # dims across the whole grace, then the clock fades in
 DIM_UP = 2.0  # back to full quickly on resume
 PROGRESS_STEPS = 8  # shades of the bar's last pixel: smooth, but only ~6 panel updates/s
+ART_WAIT_S = 4.0  # a new cover may take this long; the old one stays meanwhile
 UP_NEXT_S = 10.0  # the next song shows during the last seconds of a song
 UP_NEXT_FADE_S = 0.8
 BAND_DARK = 0.3  # the cover behind text keeps this much of its brightness
@@ -24,11 +25,21 @@ class NowPlayingScreen(Screen):
         self._dim = 1.0
         self._last_t: float | None = None
         self._lyrics = LyricsOverlay()
+        self._shown: tuple[str, Image.Image] | None = None  # last cover on screen
+        self._waiting: tuple[str, float] | None = None  # cover url being loaded, since when
 
     def _base(self, ctx: RenderContext) -> tuple[str, Image.Image]:
         pb = ctx.state.playback
         if pb is not None and pb.art is not None:
-            return pb.art_url, pb.art
+            self._shown = (pb.art_url, pb.art)
+            self._waiting = None
+            return self._shown
+        if pb is not None and pb.art_url and self._shown is not None:
+            # the new cover is still downloading: keep the old one instead of flashing the title
+            if self._waiting is None or self._waiting[0] != pb.art_url:
+                self._waiting = (pb.art_url, ctx.t)
+            if ctx.t - self._waiting[1] < ART_WAIT_S:
+                return self._shown
         img = self.blank(ctx)
         if pb is not None:  # art still loading or missing: show the title as text
             draw = ImageDraw.Draw(img)
