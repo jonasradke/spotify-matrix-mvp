@@ -24,7 +24,8 @@ def test_sun_elevation_berlin():
 
 def test_curve_and_daylight():
     assert curve(0) == 8
-    assert 45 < curve(99) < 47
+    assert 35 < curve(99) < 37
+    assert curve(9) < 16  # a dim room
     assert curve(1e6) == 100
     assert clear_sky_lux(-10) == 0
     assert clear_sky_lux(30) > clear_sky_lux(5) > clear_sky_lux(-3) > 0

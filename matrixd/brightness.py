@@ -25,7 +25,8 @@ from .state import AppState
 PAUSE_S = 3600.0  # a brightness set by hand holds this long
 DEFAULT_PLACE = (51.0, 10.0)  # central Germany, if no place is set
 # log10(lux + 1) -> brightness %
-CURVE = ((0.0, 8.0), (1.0, 26.0), (2.0, 46.0), (3.0, 75.0), (3.5, 100.0))
+# A dim room stays low: about 15 % at 10 lx, 36 % at 100 lx (a dark winter morning was too bright).
+CURVE = ((0.0, 8.0), (1.0, 15.0), (2.0, 36.0), (3.0, 72.0), (3.5, 100.0))
 # how much of the clear-sky daylight a weather condition lets through
 WEATHER_FACTOR = {"sunny": 1.0, "clear-night": 1.0, "partlycloudy": 0.6, "cloudy": 0.35, "windy": 0.8,
                   "windy-variant": 0.5, "fog": 0.25, "rainy": 0.25, "pouring": 0.15, "snowy": 0.3,
