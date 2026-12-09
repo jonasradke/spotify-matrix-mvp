@@ -1,9 +1,9 @@
 """Automatic brightness: bright by day, dim in a dark room, never blinding at night.
 
 Inputs, best first:
-  1. Home Assistant (MQTT ``info/set`` part "light"): ``lux`` = daylight reaching the room
-     (outdoor light times how far the blinds are open) and ``room`` = how bright the room
-     lights are, 0..1.
+  1. Home Assistant (MQTT ``info/set`` part "light"): ``lux`` = the light sensor in the room
+     (if it fails: outdoor light times how far the blinds are open) and ``room`` = how bright
+     the room lights are, 0..1.
   2. Without Home Assistant: the sun's height for the time and place (settings
      system.latitude/longitude, else the place Home Assistant sends, else central Germany), dimmed by the weather condition when
      Home Assistant sends one.
