@@ -119,8 +119,8 @@ class DisplaySettings:
     # White balance that follows the brightness, [r, g, b] percent: the LEDs drift from a
     # pink white when bright (green falls behind) to a cyan white when dim (red falls behind).
     # white_dim holds at brightness 10 % and below, white_bright at 100 %, blended between.
-    white_dim: list = field(default_factory=lambda: [100, 86, 88])
-    white_bright: list = field(default_factory=lambda: [90, 100, 90])
+    white_dim: list = field(default_factory=lambda: [100, 90, 82])
+    white_bright: list = field(default_factory=lambda: [78, 100, 80])
 
     @classmethod
     def from_dict(cls, d: dict) -> "DisplaySettings":
