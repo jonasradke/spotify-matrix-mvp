@@ -323,6 +323,26 @@ def test_panel_gains_scale_only_their_panel():
     assert frame.getpixel((70, 10)) == (200, 200, 200)  # the preview's frame is not changed
 
 
+def test_white_balance_follows_brightness(tmp_path):
+    from PIL import Image
+
+    from matrixd.display.driver import PanelGains, white_at
+
+    dim, bright = [100, 80, 90], [90, 100, 90]
+    assert white_at(5, dim, bright) == (100, 80, 90)  # dim and below: the dim white
+    assert white_at(100, dim, bright) == (90, 100, 90)
+    assert white_at(32, dim, bright) == (95, 90, 90)  # halfway on a log scale (10 -> 100)
+    g = PanelGains(64, 64)
+    g.set([[100, 100, 100], [50, 100, 100]])
+    g.set_white((90, 100, 80))
+    out = g.apply(Image.new("RGB", (128, 128), (200, 200, 200)))
+    assert out.getpixel((10, 10)) == (180, 200, 160)  # the white for every panel
+    assert out.getpixel((70, 10)) == (90, 200, 160)  # times the panel's own gains
+    store = SettingsStore(tmp_path / "s.json")
+    s = store.update({"display": {"white_dim": [100, 300, "x"], "white_bright": "junk"}})
+    assert s.display.white_dim == [100, 100, 88] and s.display.white_bright == [90, 100, 90]
+
+
 def test_calibrate_screen(tmp_path):
     from matrixd.scheduler import choose_screen
 

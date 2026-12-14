@@ -122,7 +122,11 @@ class Compositor:
                 set_gains = getattr(self.driver, "set_panel_gains", None)
                 if set_gains is not None:
                     set_gains(gains)
-                key = (frame.tobytes(), brightness, str(gains))
+                d = self.store.current.display
+                set_white = getattr(self.driver, "set_white_balance", None)
+                if set_white is not None:
+                    set_white(d.white_dim, d.white_bright)
+                key = (frame.tobytes(), brightness, str(gains), str(d.white_dim), str(d.white_bright))
                 if key != self._last_pushed:  # unchanged frames stay on the panel as-is
                     await asyncio.to_thread(self.driver.show, frame, brightness)
                     self._last_pushed = key

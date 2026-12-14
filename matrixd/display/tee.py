@@ -42,6 +42,11 @@ class TeeDriver:
     def set_panel_gains(self, gains: list) -> None:
         self._panel(self.primary.set_panel_gains, gains)
 
+    def set_white_balance(self, dim: list, bright: list) -> None:
+        set_white = getattr(self.primary, "set_white_balance", None)
+        if set_white is not None:
+            self._panel(set_white, dim, bright)
+
     def clear(self) -> None:
         self.mirror.clear()
         self._panel(self.primary.clear)

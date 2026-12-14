@@ -7,6 +7,7 @@ driver waits for vsync), so the compositor calls it from a worker thread.
 from __future__ import annotations
 
 import asyncio
+import math
 import threading
 from typing import Protocol
 
@@ -38,6 +39,8 @@ class PanelGains:
     def __init__(self, panel_w: int, panel_h: int):
         self.panel_w, self.panel_h = panel_w, panel_h
         self._gains: tuple = ()
+        self._white: tuple = (100, 100, 100)
+        self._white_lut: list[int] | None = None
         self._luts: list[tuple[int, list[int]]] = []  # (panel index, RGB lookup table)
 
     def set(self, gains: list) -> None:
@@ -45,19 +48,31 @@ class PanelGains:
         if key == self._gains:
             return
         self._gains = key
+        self._build()
+
+    def set_white(self, white: tuple) -> None:
+        """A white balance for all panels, [r, g, b] percent, on top of each panel's gains."""
+        white = tuple(white)
+        if white != self._white:
+            self._white = white
+            self._build()
+
+    def _build(self) -> None:
+        w = self._white
+        self._white_lut = None if w == (100, 100, 100) else [v * c // 100 for c in w for v in range(256)]
         self._luts = []
-        for i, g in enumerate(key):
+        for i, g in enumerate(self._gains):
             if tuple(g) == (100, 100, 100):
                 continue
-            lut = [v * c // 100 for c in g for v in range(256)]
+            lut = [v * c * cw // 10000 for c, cw in zip(g, w) for v in range(256)]
             self._luts.append((i, lut))
 
     def apply(self, frame: Image.Image) -> Image.Image:
         if not self._luts:
-            return frame
+            return frame.point(self._white_lut) if self._white_lut else frame
         pw, ph = self.panel_w, self.panel_h
         per_row = max(1, frame.width // pw)
-        out = frame.copy()
+        out = frame.point(self._white_lut) if self._white_lut else frame.copy()
         for i, lut in self._luts:
             x, y = (i % per_row) * pw, (i // per_row) * ph
             if y >= frame.height:
@@ -65,6 +80,17 @@ class PanelGains:
             box = (x, y, x + pw, y + ph)
             out.paste(frame.crop(box).point(lut), box)
         return out
+
+
+WHITE_DIM_AT, WHITE_BRIGHT_AT = 10, 100  # brightness % where each white balance holds fully
+
+
+def white_at(brightness: int, dim: list, bright: list) -> tuple[int, int, int]:
+    """The white balance for a brightness: ``dim`` up to 10 %, ``bright`` at 100 %, blended
+    in between on a log scale (the eye and the LEDs' drift both follow ratios, not steps)."""
+    b = max(WHITE_DIM_AT, min(WHITE_BRIGHT_AT, brightness))
+    f = math.log(b / WHITE_DIM_AT) / math.log(WHITE_BRIGHT_AT / WHITE_DIM_AT)
+    return tuple(round(d + (h - d) * f) for d, h in zip(dim, bright))
 
 
 class Driver(Protocol):
@@ -184,7 +210,13 @@ class HardwareDriver:
     def set_panel_gains(self, gains: list) -> None:
         self._gains.set(gains)
 
+    def set_white_balance(self, dim: list, bright: list) -> None:
+        self._white_pair = (dim, bright)
+
     def show(self, frame: Image.Image, brightness: int) -> None:
+        pair = getattr(self, "_white_pair", None)
+        if pair is not None:
+            self._gains.set_white(white_at(brightness, *pair))
         frame = self._gains.apply(frame.convert("RGB"))
         if self._band:
             frame = reverse_bands(frame, self._band)

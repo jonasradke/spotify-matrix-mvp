@@ -65,6 +65,13 @@ def _gains(value: Any) -> list:
     return out
 
 
+def _white(value: Any, default: list) -> list:
+    """One [r, g, b] white balance in percent (GAIN_MIN..100)."""
+    if not isinstance(value, list) or len(value) != 3:
+        return list(default)
+    return [_int(c, d, GAIN_MIN, 100) for c, d in zip(value, default)]
+
+
 def _bool(value: Any, default: bool) -> bool:
     if isinstance(value, bool):
         return value
@@ -109,6 +116,11 @@ class DisplaySettings:
     # left to right, top to bottom. Panels from different batches differ in brightness and
     # tint; the brighter ones are turned down to match. Empty = no correction.
     panel_gains: list = field(default_factory=list)
+    # White balance that follows the brightness, [r, g, b] percent: the LEDs drift from a
+    # pink white when bright (green falls behind) to a cyan white when dim (red falls behind).
+    # white_dim holds at brightness 10 % and below, white_bright at 100 %, blended between.
+    white_dim: list = field(default_factory=lambda: [100, 86, 88])
+    white_bright: list = field(default_factory=lambda: [90, 100, 90])
 
     @classmethod
     def from_dict(cls, d: dict) -> "DisplaySettings":
@@ -127,6 +139,8 @@ class DisplaySettings:
             up_next=_bool(d.get("up_next"), x.up_next),
             bed_light=_bool(d.get("bed_light"), x.bed_light),
             panel_gains=_gains(d.get("panel_gains")),
+            white_dim=_white(d.get("white_dim"), x.white_dim),
+            white_bright=_white(d.get("white_bright"), x.white_bright),
         )
 
 
