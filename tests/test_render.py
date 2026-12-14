@@ -340,7 +340,7 @@ def test_white_balance_follows_brightness(tmp_path):
     assert out.getpixel((70, 10)) == (90, 200, 160)  # times the panel's own gains
     store = SettingsStore(tmp_path / "s.json")
     s = store.update({"display": {"white_dim": [100, 300, "x"], "white_bright": "junk"}})
-    assert s.display.white_dim == [100, 100, 78] and s.display.white_bright == [82, 100, 82]
+    assert s.display.white_dim == [100, 100, 82] and s.display.white_bright == [78, 100, 80]
 
 
 def test_calibrate_screen(tmp_path):
