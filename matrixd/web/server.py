@@ -351,8 +351,15 @@ def create_app(
         value = auto.target(t)
         r = auto.reading
         return {"on": True, "active": auto.active, "brightness": value,
-                "source": r.source if r and auto.active else None,
+                "source": r.source if r and auto.active else None, "learned": len(auto.learned.offsets),
                 "paused_left": round(max(0.0, state.auto_paused_until - time.time()))}
+
+    @app.post("/api/brightness/forget", dependencies=user)
+    def auto_forget() -> dict:
+        """Forget what the automatic brightness learned from manual changes."""
+        if compositor:
+            compositor.auto.forget()
+        return {"ok": True}
 
     @app.post("/api/brightness/auto", dependencies=user)
     def auto_resume() -> dict:

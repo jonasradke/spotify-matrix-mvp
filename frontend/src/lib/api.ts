@@ -77,6 +77,7 @@ export type AutoState =
       brightness: number;
       source: "ha" | "sun" | null;
       paused_left: number;
+      learned: number;
     };
 
 export type IdleMode = "off" | "clock" | "clock_info" | "ambient" | "pet" | "mix";

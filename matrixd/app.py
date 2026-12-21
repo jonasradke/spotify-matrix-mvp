@@ -21,6 +21,7 @@ from .credentials import SecretStore
 from .config import SettingsStore
 from .display.compositor import Compositor
 from .display.driver import EmulatorDriver
+from .brightness import Learned
 from .display.refresh import auto_limit
 from .display.safe import clear_failure, start_hardware
 from . import spotify_app as spotify_app_module
@@ -138,6 +139,7 @@ async def run(opts: Options) -> None:
     store.save()  # write defaults / normalised values on first start
     credentials = SecretStore(opts.data_dir / "secrets.json", env_file=opts.data_dir / ".env")
     compositor = Compositor(driver, store, state, default_screens(), fps=opts.fps)
+    compositor.auto.learned = Learned(opts.data_dir / "brightness_learned.json")  # from manual changes
 
     http = httpx.AsyncClient(timeout=httpx.Timeout(10, connect=5), headers={"User-Agent": "matrixd"})
 

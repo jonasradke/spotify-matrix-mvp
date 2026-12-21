@@ -73,10 +73,11 @@ def test_manual_change_pauses_an_hour(tmp_path):
     store.update({"display": {"brightness": 90}})
     assert auto.target(10.0) == 90 and not auto.active
     wall[0] += PAUSE_S + 1
-    assert auto.target(20.0) == 8
+    assert 8 < auto.target(20.0) < 90  # back to automatic, which has learned to be brighter here
     store.update({"display": {"brightness": 40}})
-    auto.resume()
-    assert auto.target(30.0) == 8
+    assert auto.target(25.0) == 40 and not auto.active
+    auto.resume()  # hands it back at once
+    assert auto.active and auto.target(30.0) != 40
     store.update({"display": {"auto_brightness": False}})
     assert auto.target(40.0) == 40
 
@@ -98,3 +99,61 @@ def test_place_is_validated(tmp_path):
     assert store.current.system.latitude is None and store.current.system.longitude is None
     store.update({"system": {"latitude": 52.52437, "longitude": -13.41}})
     assert (store.current.system.latitude, store.current.system.longitude) == (52.524, -13.41)
+
+
+def _auto(tmp_path, when, wall):
+    from matrixd.brightness import Learned
+    store, state = make(tmp_path)
+    auto = AutoBrightness(store, state, clock=lambda: when, wall=lambda: wall[0],
+                          learned=Learned(tmp_path / "learned.json"))
+    return store, state, auto
+
+
+def test_learns_from_a_manual_change_once_the_slider_rests(tmp_path):
+    from matrixd.brightness import Learned
+    evening = datetime(2026, 12, 21, 21, 0, tzinfo=timezone.utc)  # dark: the sun says auto_min
+    wall = [1000.0]
+    store, state, auto = _auto(tmp_path, evening, wall)
+    assert auto.target(0.0) == 8
+    for v in (20, 30, 40):  # a slider drag
+        store.update({"display": {"brightness": v}})
+    assert auto.target(1.0) == 40  # paused, shows the hand value
+    wall[0] += 30  # the slider has rested: learned
+    auto.target(2.0)
+    auto.resume()
+    learned = auto.target(10.0)
+    assert 25 < learned < 40  # most of the way there after one change
+    # it is kept across a restart, and only for this hour of the dark, not by day
+    again = Learned(tmp_path / "learned.json")
+    assert again.offsets == auto.learned.offsets and len(again.offsets) == 1
+    assert next(iter(again.offsets)).startswith("hour:")
+    midday = datetime(2026, 6, 21, 11, 0, tzinfo=timezone.utc)
+    assert compute(store.current, state, midday, 0.0, again).target == compute(store.current, state, midday, 0.0).target
+    auto.forget()
+    assert auto.target(20.0) == 8
+
+
+def test_learns_by_light_level_with_a_sensor(tmp_path):
+    from matrixd.brightness import Learned
+    noon = datetime(2026, 6, 21, 11, 0, tzinfo=timezone.utc)
+    store, state = make(tmp_path)
+    learned = Learned()
+    state.info.update({"light": {"lux": 100, "room": 0}}, 0.0)
+    r = compute(store.current, state, noon, 1.0, learned)
+    learned.learn(r, 60)
+    learned.learn(compute(store.current, state, noon, 1.0, learned), 60)
+    assert 55 <= compute(store.current, state, noon, 1.0, learned).target <= 60
+    state.info.update({"light": {"lux": 10000, "room": 0}}, 0.0)  # far brighter light: untouched
+    assert compute(store.current, state, noon, 1.0, learned).target == compute(store.current, state, noon, 1.0).target
+
+
+def test_no_learning_while_already_paused_or_when_switched_off(tmp_path):
+    evening = datetime(2026, 12, 21, 21, 0, tzinfo=timezone.utc)
+    wall = [1000.0]
+    store, state, auto = _auto(tmp_path, evening, wall)
+    auto.target(0.0)
+    store.update({"display": {"auto_brightness": False}})
+    store.update({"display": {"brightness": 90}})
+    wall[0] += 60
+    auto.target(1.0)
+    assert auto.learned.offsets == {}

@@ -352,6 +352,10 @@ function BrightnessBlock() {
     api("POST", "/api/brightness/auto")
       .then(refresh)
       .catch(() => {});
+  const forget = () =>
+    api("POST", "/api/brightness/forget")
+      .then(refresh)
+      .catch(() => {});
   const locate = () => {
     if (!navigator.geolocation) return;
     setLocating(true);
@@ -375,7 +379,7 @@ function BrightnessBlock() {
   if (auto.on && !auto.active) {
     hint = (
       <>
-        Von Hand eingestellt, noch{" "}
+        Von Hand eingestellt und gemerkt, noch{" "}
         {Math.max(1, Math.ceil(auto.paused_left / 60))} min.{" "}
         <button
           type="button"
@@ -409,6 +413,16 @@ function BrightnessBlock() {
                 : "Standort übernehmen"}
           </button>
         )}
+      </>
+    );
+  }
+  if (auto.on && auto.active && auto.learned > 0) {
+    hint = (
+      <>
+        {hint} Merkt sich, wie du es einstellst.{" "}
+        <button type="button" className="underline underline-offset-2" onClick={forget}>
+          Vergessen
+        </button>
       </>
     );
   }
