@@ -47,7 +47,8 @@ def convert_settings(old: dict) -> dict:
             "parallel_reversed": False,
             "gpio_slowdown": g("gpio_slowdown", 1),
             "pwm_lsb_nanoseconds": g("pwm_lsb_nanoseconds", 75),
-            "limit_refresh_rate_hz": g("limit_refresh_rate_hz", 165),
+            # the old app capped every panel at 165 Hz; 0 lets matrixd measure what this one holds
+            "limit_refresh_rate_hz": 0,
             "show_refresh_rate": g("show_refresh_rate", False),
         },
     }

@@ -193,6 +193,7 @@ def test_legacy_import(tmp_path):
     assert (s.idle.mode, s.idle.quiet_start, s.idle.quiet_end) == ("clock_info", "23:00", "07:00")
     m = s.matrix
     assert (m.width, m.height, m.hardware_mapping, m.parallel_reversed, m.gpio_slowdown) == (64, 64, "adafruit-hat-pwm", False, 2)
+    assert m.limit_refresh_rate_hz == 0  # measured on the first start, not the old fixed 165 Hz
     assert json.loads((data / "spotify_token.json").read_text())["refresh_token"] == "RT"
     assert json.loads((data / "secrets.json").read_text())["spotify_client_secret"] == "b" * 32
     assert (data / "tls" / "cert.pem").read_text() == "CERT"
