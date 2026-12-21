@@ -74,7 +74,7 @@ def web_host() -> str:
     return f"{socket.gethostname().lower()}.local"
 
 
-async def watch_system(state: AppState, auth: Auth, pairing: Pairing, updater: Updater,
+async def watch_system(state: AppState, auth: Auth | None, pairing: Pairing, updater: Updater,
                        running_file: Path, stop: asyncio.Event) -> None:
     """Keeps the panel's system screens in step with files other processes change:
     a password set over SSH ends pairing; the root update job marks 'update running'."""
@@ -202,11 +202,9 @@ async def run(opts: Options) -> None:
         clear_failure(opts.data_dir)
         shutdown()  # systemd starts us again, and the panel is tried again
 
-    auth = Auth(opts.data_dir / "auth.json")
+    # No login: the web UI is open to everyone on the home network (the user's choice, 2026-12-21).
+    auth = None
     pairing = Pairing()
-    if not auth.configured:
-        state.pairing_code = pairing.code
-        log.warning("no web password yet: open https://%s and enter the code shown on the panel (%s)", host, pairing.code)
     app = create_app(store, state, preview, compositor, spotify, spotify_source, auth=auth,
                      on_restart=shutdown,  # systemd (Restart=always) starts us again
                      on_display_retry=None if opts.emulator else retry_display,

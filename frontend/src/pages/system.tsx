@@ -278,7 +278,6 @@ const HELP: [string, string][] = [
     "Unter Einstellungen → Panel → Panels angleichen die Graufläche zeigen und das auffälligste Panel herunterregeln.",
   ],
   ["Die Seite ist nicht erreichbar", "Die Matrix kurz vom Strom nehmen. Nach etwa einer Minute ist sie wieder da."],
-  ["Passwort vergessen", "Über SSH die Datei /var/lib/matrixd/auth.json löschen. Danach zeigt die Matrix einen neuen Code."],
 ]
 
 export function NewsCard() {

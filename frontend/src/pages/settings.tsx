@@ -10,7 +10,7 @@ import { go } from "@/lib/nav"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { HomeAssistantCard, PanelCard } from "@/pages/setup"
-import { AccessCard, DeviceCard, HelpCard, NewsCard, PowerCard, UpdateCard } from "@/pages/system"
+import { DeviceCard, HelpCard, NewsCard, PowerCard, UpdateCard } from "@/pages/system"
 
 type Area = {
   id: string
@@ -89,11 +89,10 @@ const AREAS: Area[] = [
   {
     id: "security",
     label: "Zugang & Sicherheit",
-    description: "Anmeldung, Passwort und sichere Verbindung.",
-    status: () => ["Passwort, HTTPS, App", null],
+    description: "Sichere Verbindung und App.",
+    status: () => ["HTTPS, App", null],
     view: () => (
       <>
-        <AccessCard />
         <TrustCard />
       </>
     ),

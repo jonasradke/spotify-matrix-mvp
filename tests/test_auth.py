@@ -159,3 +159,11 @@ def test_logout_everywhere(tmp_path, auth):
     assert not auth.valid_session(other_device)
     assert auth.check_password(PW)  # the password stays
     assert Auth(auth.path).valid_session(other_device) is False  # stored, survives a restart
+
+
+def test_without_login_everything_is_open(tmp_path):
+    client = make_client(tmp_path, None)
+    assert client.get("/", follow_redirects=False).status_code == 200
+    r = client.get("/login", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/"
+    assert client.get("/api/state").status_code == 200

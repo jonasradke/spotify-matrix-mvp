@@ -150,7 +150,7 @@ def create_app(
 
     @app.get("/login", response_class=HTMLResponse)
     def login_page(request: Request):
-        if auth is not None and logged_in(request):
+        if auth is None or logged_in(request):
             return RedirectResponse("/", status_code=303)
         html = _page("login.html")
         if auth is not None and not auth.configured:
