@@ -24,6 +24,95 @@ export function DeviceNameInput({ value, onChange, id = "devName" }: { value: st
   )
 }
 
+type Place = { name: string; where: string; latitude: number; longitude: number }
+
+/** Where the panel is: typed and picked from a search, for the weather, the rain radar and the sun. */
+export function PlaceCard() {
+  const { state, refresh } = useStore()
+  const [q, setQ] = useState("")
+  const [found, setFound] = useState<Place[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!state) return null
+  const sys = state.settings.system
+  const placed = sys.latitude !== null && sys.longitude !== null
+  const current = !placed
+    ? "Noch kein Standort"
+    : sys.place || `${sys.latitude?.toFixed(2)}, ${sys.longitude?.toFixed(2)}`
+  const search = async () => {
+    if (q.trim().length < 2) return
+    setBusy(true)
+    try {
+      setFound(await api<Place[]>("GET", `/api/places?q=${encodeURIComponent(q.trim())}`))
+    } catch {
+      toast.error("Ortssuche nicht erreichbar")
+    } finally {
+      setBusy(false)
+    }
+  }
+  const pick = async (p: Place) => {
+    const name = p.where ? `${p.name}, ${p.where}` : p.name
+    try {
+      await patchSettings({ system: { latitude: p.latitude, longitude: p.longitude, place: name } })
+    } catch {
+      return
+    }
+    await refresh()
+    setQ("")
+    setFound(null)
+    toast.success(`Standort: ${p.name}`)
+  }
+  return (
+    <Section title="Standort" description="Für Wetter, Regenradar und Sonnenstand.">
+      <p className="text-sm">
+        <span className="text-muted-foreground">Jetzt: </span>
+        {current}
+      </p>
+      <form
+        className="grid gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          search()
+        }}
+      >
+        <Label htmlFor="placeQ">Ort suchen</Label>
+        <div className="flex gap-2">
+          <Input
+            id="placeQ"
+            value={q}
+            maxLength={80}
+            autoComplete="off"
+            placeholder="z. B. Hamburg oder 20095"
+            onChange={(e) => {
+              setQ(e.target.value)
+              setFound(null)
+            }}
+          />
+          <Button type="submit" variant="outline" disabled={busy || q.trim().length < 2}>
+            {busy ? "Sucht…" : "Suchen"}
+          </Button>
+        </div>
+      </form>
+      {found && found.length === 0 && <p className="text-sm text-muted-foreground">Nichts gefunden.</p>}
+      {found && found.length > 0 && (
+        <ul className="grid gap-1">
+          {found.map((p) => (
+            <li key={`${p.latitude},${p.longitude}`}>
+              <button
+                type="button"
+                className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
+                onClick={() => pick(p)}
+              >
+                {p.name}
+                {p.where && <span className="text-muted-foreground"> · {p.where}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
 export function DeviceCard() {
   const { state, refresh } = useStore()
   const [name, setName] = useState<string | null>(null)

@@ -361,6 +361,7 @@ function BrightnessBlock() {
           system: {
             latitude: Math.round(p.coords.latitude * 100) / 100,
             longitude: Math.round(p.coords.longitude * 100) / 100,
+            place: "",
           },
         })
           .then(refresh)
@@ -393,7 +394,7 @@ function BrightnessBlock() {
       <>
         Folgt dem Sonnenstand
         {state.info.weather.condition ? " und dem Wetter" : ""}
-        {placed ? "." : " (Standort: Mitte Deutschlands)."}{" "}
+        {placed ? (sys.place ? ` (${sys.place.split(",")[0]}).` : ".") : " (Standort: Mitte Deutschlands)."}{" "}
         {"geolocation" in navigator && (
           <button
             type="button"

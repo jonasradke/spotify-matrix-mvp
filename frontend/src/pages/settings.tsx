@@ -10,7 +10,7 @@ import { go } from "@/lib/nav"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { HomeAssistantCard, PanelCard } from "@/pages/setup"
-import { DeviceCard, HelpCard, NewsCard, PowerCard, UpdateCard } from "@/pages/system"
+import { DeviceCard, HelpCard, PlaceCard, NewsCard, PowerCard, UpdateCard } from "@/pages/system"
 
 type Area = {
   id: string
@@ -65,11 +65,12 @@ const AREAS: Area[] = [
   {
     id: "device",
     label: "Gerät",
-    description: "Name, Adresse und Neustart.",
+    description: "Name, Standort, Adresse und Neustart.",
     status: (s) => [s.settings.system.name, null],
     view: () => (
       <>
         <DeviceCard />
+        <PlaceCard />
         <PowerCard />
       </>
     ),

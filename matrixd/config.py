@@ -155,6 +155,13 @@ def _name(v: Any, default: str) -> str:
     return v or default
 
 
+def _place(v: Any) -> str:
+    """A place name for the web UI: printable, single spaces, at most 80 characters."""
+    if not isinstance(v, str):
+        return ""
+    return " ".join("".join(ch for ch in v if ch.isprintable()).split())[:80].strip()
+
+
 def _countdowns(value: Any) -> list:
     """Up to 8 dates to count down to: {name, date (YYYY-MM-DD), icon, yearly}."""
     if not isinstance(value, list):
@@ -273,6 +280,7 @@ class SystemSettings:
     # Where the panel is, for sunrise and sunset in automatic brightness. None = unset.
     latitude: float | None = None
     longitude: float | None = None
+    place: str = ""  # the place's name as chosen in the web UI ("" = picked by the browser)
 
     @classmethod
     def from_dict(cls, d: dict) -> "SystemSettings":
@@ -286,6 +294,7 @@ class SystemSettings:
             branch=branch if isinstance(branch, str) and BRANCH.match(branch) and ".." not in branch else x.branch,
             latitude=_coord(d.get("latitude"), 90),
             longitude=_coord(d.get("longitude"), 180),
+            place=_place(d.get("place")),
         )
 
 

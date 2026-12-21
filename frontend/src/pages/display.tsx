@@ -294,7 +294,7 @@ export function DisplayPage() {
                   !i.rain
                     ? "Regenradar des Deutschen Wetterdienstes: auf 1 km und 5 Minuten genau, 2 Stunden voraus."
                     : !state.rain.place
-                      ? "Braucht den Standort: unter Helligkeit „Standort übernehmen“ oder von Home Assistant."
+                      ? "Braucht den Standort: unter Einstellungen › Gerät › Standort oder von Home Assistant."
                       : (state.rain.text ?? "Lädt das Regenradar…")
                 }
               >

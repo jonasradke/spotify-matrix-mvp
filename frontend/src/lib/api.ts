@@ -64,6 +64,7 @@ export type Settings = {
     branch: string;
     latitude: number | null;
     longitude: number | null;
+    place: string;
   };
 };
 

@@ -73,6 +73,8 @@ class SystemIn(BaseModel):
     action: str = Field(pattern=r"^(restart|reboot|poweroff)$")
 
 
+PLACES_URL = "https://geocoding-api.open-meteo.com/v1/search"
+
 SYSTEM_COMMANDS = {
     "reboot": ["sudo", "-n", "/usr/sbin/reboot"],
     "poweroff": ["sudo", "-n", "/usr/sbin/poweroff"],
@@ -374,6 +376,29 @@ def create_app(
             raise HTTPException(501, "Nicht verfügbar")
         asyncio.get_running_loop().call_later(0.5, on_display_retry)
         return {"ok": True}
+
+    @app.get("/api/places", dependencies=user)
+    async def places(q: str = "") -> list[dict]:
+        """Places matching a typed name (Open-Meteo place search), for weather and the sun."""
+        q = q.strip()[:80]
+        if len(q) < 2:
+            return []
+        try:
+            async with httpx.AsyncClient(timeout=10) as http:
+                r = await http.get(PLACES_URL, params={"name": q, "count": 6, "language": "de", "format": "json"})
+                r.raise_for_status()
+                found = r.json().get("results") or []
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(502, "Ortssuche nicht erreichbar")
+        out = []
+        for p in found:
+            try:
+                where = ", ".join(x for x in (p.get("admin1"), p.get("country")) if x and x != p["name"])
+                out.append({"name": p["name"], "where": where,
+                            "latitude": round(float(p["latitude"]), 3), "longitude": round(float(p["longitude"]), 3)})
+            except (KeyError, TypeError, ValueError):
+                continue
+        return out
 
     @app.post("/api/system", dependencies=user)
     async def system(s: SystemIn) -> dict:
