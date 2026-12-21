@@ -249,6 +249,7 @@ _CO2_COLORS = ((0, 200, 90), (255, 170, 0), (255, 50, 40))
 _TEXT = (225, 225, 225)
 _RAIN = (110, 175, 255)
 _SUB = (130, 130, 130)
+_SUB_SMALL = (175, 175, 175)  # small text on a 64 px panel needs more light to read
 
 
 def co2_level(ppm: float) -> int:
@@ -351,7 +352,14 @@ class InfoScreen(Screen):
         # one text size for all info lines: the largest in which the widest line fits;
         # a line whose side value does not fit even in the smallest size drops it
         avail = W - 6 * k - icon - 3 * k
-        if rows:
+        side_font = None
+        if rows and k == 1:
+            # a 64 px panel: the values as tall as the icon, the side values (high/low, humidity) small
+            row_font = min((fonts.fit(m, avail, icon - 1) for _, _, m, _ in rows), key=lambda f: f.cap)
+            side_font = fonts.get(1)
+            rows = [(n, ink, m, s if not s or fonts.text_width(m, font=row_font) + 4 + fonts.text_width(s, font=side_font)
+                     <= avail else "") for n, ink, m, s in rows]
+        elif rows:
             # the rain row's "bis 15:10" is a bonus: it never makes the other rows smaller
             row_font = min((fonts.fit(f"{m}  {s}" if s and n not in _BONUS_SIDE else m, avail, fonts.get(k).cap)
                             for n, _, m, s in rows), key=lambda f: f.cap)
@@ -374,15 +382,16 @@ class InfoScreen(Screen):
         y += small.cap
         for i, (name, ink, main, side) in enumerate(rows):
             y += gaps[1 + i]
-            self._row(draw, W, y, k, icon, row_font, name, ink, main, side)
+            self._row(draw, W, y, k, icon, row_font, name, ink, main, side, side_font)
             y += icon
         return img
 
     @staticmethod
-    def _row(draw, W, y, k, icon, f, name, ink, main, side) -> None:
+    def _row(draw, W, y, k, icon, f, name, ink, main, side, side_font=None) -> None:
         """Icon on the left, main value after it, side value after a gap; centered as a group."""
+        sf = side_font or f
         main_w = fonts.text_width(main, font=f)
-        side_w = fonts.text_width(side, font=f) if side else 0
+        side_w = fonts.text_width(side, font=sf) if side else 0
         gap = 4 * k if side else 0
         total = icon + 3 * k + main_w + gap + side_w
         x = (W - total) // 2
@@ -390,5 +399,6 @@ class InfoScreen(Screen):
         ty = y + (icon - f.cap) // 2
         fonts.draw_text(draw, (x + icon + 3 * k, ty), main, (ink or {}).get("text", _TEXT), font=f)
         if side:
-            side_color = _CO2_COLORS[2] if side == "Lüften" else _SUB
-            fonts.draw_text(draw, (x + total - side_w, ty), side, side_color, font=f)
+            side_color = _CO2_COLORS[2] if side == "Lüften" else (_SUB_SMALL if side_font else _SUB)
+            sy = ty + f.cap - sf.cap  # small side values sit on the same baseline
+            fonts.draw_text(draw, (x + total - side_w, sy), side, side_color, font=sf)
