@@ -38,6 +38,7 @@ from .keep import Keep
 from .pet import Pet
 from .stats import ListeningStats
 from .sources.rain import RainSource
+from .sources.weather import WeatherSource
 from .web.server import create_app, create_redirect_app
 
 log = logging.getLogger("matrixd")
@@ -152,6 +153,7 @@ async def run(opts: Options) -> None:
     spotify_source = SpotifySource(spotify, state, ArtCache(http, (preview.width, preview.height)))
     extras = MusicExtras(store, state, http, spotify, thumb=max(13, preview.width // 5))
     rain = RainSource(store, state, http)
+    weather = WeatherSource(store, state, http)
     fun = Keep(opts.data_dir / "fun.json")  # the pet and the high scores
     state.pet = Pet(fun)
     state.game = Arcade(fun)
@@ -193,6 +195,7 @@ async def run(opts: Options) -> None:
         spotify_source.stop()
         extras.stop()
         rain.stop()
+        weather.stop()
         stats.stop()
         mqtt.stop()
         for srv, _ in servers:
@@ -234,7 +237,7 @@ async def run(opts: Options) -> None:
     log.info("matrixd running: %s, %s", "emulator" if opts.emulator else "hardware",
              f"https://{opts.host}:{opts.https_port}" if https else f"http://{opts.host}:{opts.port}")
     try:
-        await asyncio.gather(compositor.run(), spotify_source.run(), extras.run(), rain.run(), stats.run(), mqtt.run(),
+        await asyncio.gather(compositor.run(), spotify_source.run(), extras.run(), rain.run(), weather.run(), stats.run(), mqtt.run(),
                              watch_system(state, auth, pairing, updater, opts.data_dir / "update-running", stopping),
                              *(srv.serve(sockets=[sock]) for srv, sock in servers))
     finally:
