@@ -14,9 +14,14 @@ DEPS=$("$VENV/bin/python" -c "import tomllib;print(' '.join(tomllib.load(open('$
 DEPS=$(echo "$DEPS" | tr ' ' '\n' | grep -vi '^pillow' | tr '\n' ' ')
 "$VENV/bin/pip" install -q --disable-pip-version-check --upgrade-strategy only-if-needed $DEPS
 "$VENV/bin/pip" uninstall -y -q pillow >/dev/null 2>&1 || true
-if ! "$VENV/bin/python" -c "import rgbmatrix" 2>/dev/null; then
+# rgbmatrix.core is the compiled part: a cut power can leave it empty while the package imports
+if ! "$VENV/bin/python" -c "import rgbmatrix.core" 2>/dev/null; then
   echo "==> building rpi-rgb-led-matrix ($RGBMATRIX_REF), this takes a while"
-  "$VENV/bin/pip" install -q "git+https://github.com/hzeller/rpi-rgb-led-matrix.git@$RGBMATRIX_REF"
+  # Under 1 GB of RAM (Pi Zero 2, Pi 3A) parallel compilers swap the Pi to a standstill
+  if [ "$(awk '/MemTotal/ {print $2}' /proc/meminfo)" -lt 1000000 ]; then
+    export CMAKE_BUILD_PARALLEL_LEVEL=1 MAKEFLAGS=-j1
+  fi
+  "$VENV/bin/pip" install -q --force-reinstall --no-deps "git+https://github.com/hzeller/rpi-rgb-led-matrix.git@$RGBMATRIX_REF"
 fi
 "$VENV/bin/python" -c "import PIL, rgbmatrix; assert PIL.__file__.startswith('/usr/lib/python3/'), PIL.__file__"
 
