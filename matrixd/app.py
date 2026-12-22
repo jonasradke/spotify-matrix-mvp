@@ -119,7 +119,8 @@ async def finish_boot(state: AppState, wakes, stop: asyncio.Event, routes: Path 
     while not stop.is_set() and time.monotonic() - begin < limit:
         now = time.monotonic()
         clock_ok = synced.exists()
-        if not clock_ok and now < state.hello_from + HELLO_MAX_SECONDS:
+        music = state.playback is not None and state.playback.is_playing  # needs no clock
+        if not clock_ok and not music and now < state.hello_from + HELLO_MAX_SECONDS:
             state.hello_until = max(state.hello_until, now + 3 * every)
         if not online and has_network(routes):
             online = True

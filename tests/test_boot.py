@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from types import SimpleNamespace
 
 from matrixd.app import finish_boot, has_network
 from matrixd.state import AppState
@@ -55,3 +56,17 @@ def test_restart_long_after_boot_changes_nothing(tmp_path):
     (tmp_path / "synchronized").write_text("")
     state, woken = boot(tmp_path, [], start=ONLINE)
     assert not woken and state.hello_until == state.hello_from + 0.01
+
+
+def test_music_does_not_wait_for_the_clock(tmp_path):
+    seen = []
+
+    def play(routes, synced, state, woken, task):
+        state.playback = SimpleNamespace(is_playing=True)
+        seen.append(state.hello_until)
+
+    def check(routes, synced, state, woken, task):
+        assert state.hello_until <= seen[0] + 0.05 and state.hello_until < time.monotonic()
+        synced.write_text("")
+
+    boot(tmp_path, [play, check], start=ONLINE)
