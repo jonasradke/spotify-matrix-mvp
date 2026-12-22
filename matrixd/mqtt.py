@@ -269,7 +269,7 @@ class MqttBridge:
                 await asyncio.wait_for(self._stop.wait(), timeout=delay)
             except asyncio.TimeoutError:
                 pass
-            delay = min(120.0, delay * 2)
+            delay = min(120.0, delay * 1.5)  # gentle: right after power-on the WiFi needs some seconds
 
     async def _session(self, aiomqtt) -> None:
         cfg, b = self.cfg, self.cfg.base

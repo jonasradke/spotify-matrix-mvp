@@ -30,6 +30,8 @@ bash "$DEPLOY/setup-web.sh"
 install -m 755 "$DEPLOY/spotify-keys.sh" /usr/local/sbin/matrix-spotify-keys
 install -m 755 "$DEPLOY/ha-login.sh" /usr/local/sbin/matrix-ha
 
+bash "$DEPLOY/sd-safe.sh"
+
 echo "==> systemd units"
 CHANGED=0
 for unit in matrixd.service matrixd-update.service matrixd-update.path matrixd-update.timer; do

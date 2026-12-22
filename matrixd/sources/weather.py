@@ -98,6 +98,10 @@ class WeatherSource:
         self._wrote_at = now
         return EVERY_S
 
+    def wake(self) -> None:
+        """Fetch now instead of waiting for the next round."""
+        self._wake.set()
+
     async def run(self) -> None:
         while not self._stop.is_set():
             self._wake.clear()

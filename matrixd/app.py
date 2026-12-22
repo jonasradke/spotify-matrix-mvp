@@ -44,7 +44,10 @@ from .web.server import create_app, create_redirect_app
 
 log = logging.getLogger("matrixd")
 
-HELLO_SECONDS = 12
+HELLO_SECONDS = 8
+HELLO_MAX_SECONDS = 40  # ... longer after power-on, until the clock is right (the Pi has no battery clock)
+ROUTES = Path("/proc/net/route")
+TIME_SYNCED = Path("/run/systemd/timesync/synchronized")
 
 
 @dataclass
@@ -92,6 +95,38 @@ async def watch_system(state: AppState, auth: Auth | None, pairing: Pairing, upd
             await asyncio.wait_for(stop.wait(), timeout=1.0)
         except asyncio.TimeoutError:
             pass
+
+
+def has_network(routes: Path = ROUTES) -> bool:
+    """True once there is a default route, i.e. the WiFi is up and has an address."""
+    try:
+        rows = [line.split() for line in routes.read_text().splitlines()[1:]]
+    except OSError:
+        return False
+    return any(len(r) > 1 and r[1] == "00000000" for r in rows)
+
+
+async def finish_boot(state: AppState, wakes, stop: asyncio.Event, routes: Path = ROUTES,
+                      synced: Path = TIME_SYNCED, every: float = 0.5, limit: float = 300) -> None:
+    """matrixd starts before the WiFi is up. Keep the startup screen until the clock is right
+    (never a wrong time), and ask everything online again the moment the network is there."""
+    if not routes.exists() or (has_network(routes) and synced.exists()):
+        return  # not on Linux, or a restart long after boot
+    online = has_network(routes)
+    begin = time.monotonic()
+    while not stop.is_set() and time.monotonic() - begin < limit:
+        now = time.monotonic()
+        clock_ok = synced.exists()
+        if not clock_ok and now < state.hello_from + HELLO_MAX_SECONDS:
+            state.hello_until = max(state.hello_until, now + 3 * every)
+        if not online and has_network(routes):
+            online = True
+            log.info("network is up")
+            for wake in wakes:
+                wake()
+        if online and (clock_ok or now >= state.hello_from + HELLO_MAX_SECONDS):
+            return
+        await asyncio.sleep(every)
 
 
 async def run(opts: Options) -> None:
@@ -240,6 +275,7 @@ async def run(opts: Options) -> None:
              f"https://{opts.host}:{opts.https_port}" if https else f"http://{opts.host}:{opts.port}")
     try:
         await asyncio.gather(compositor.run(), spotify_source.run(), extras.run(), rain.run(), weather.run(), stats.run(), mqtt.run(),
+                             finish_boot(state, (spotify_source.wake, rain.wake, weather.wake), stopping),
                              watch_system(state, auth, pairing, updater, opts.data_dir / "update-running", stopping),
                              *(srv.serve(sockets=[sock]) for srv, sock in servers))
     finally:

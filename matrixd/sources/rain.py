@@ -150,6 +150,10 @@ class RainSource:
         # new radar every 5 minutes, about 6 minutes late: ask shortly after it is out
         return EVERY_S - (time.time() % EVERY_S) + 90
 
+    def wake(self) -> None:
+        """Fetch now instead of waiting for the next round."""
+        self._wake.set()
+
     async def run(self) -> None:
         while not self._stop.is_set():
             self._wake.clear()

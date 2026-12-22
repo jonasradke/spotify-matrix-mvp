@@ -1,7 +1,7 @@
 [Unit]
 Description=matrixd LED matrix display
-After=network-online.target
-Wants=network-online.target
+# Not after the network: the panel lights up first, matrixd picks up the WiFi when it is there.
+After=local-fs.target systemd-sysctl.service
 StartLimitIntervalSec=0
 
 [Service]
