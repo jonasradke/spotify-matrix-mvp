@@ -8,11 +8,14 @@ import logging
 import os
 import signal
 import socket
+import sys
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
+# httpx's command-line tool pulls in rich: a second on a Pi Zero 2, never used here.
+sys.modules.setdefault("httpx._main", None)
 import httpx
 import uvicorn
 
@@ -40,7 +43,6 @@ from .pet import Pet
 from .stats import ListeningStats
 from .sources.rain import RainSource
 from .sources.weather import WeatherSource
-from .web.server import create_app, create_redirect_app
 
 log = logging.getLogger("matrixd")
 
@@ -129,6 +131,11 @@ async def finish_boot(state: AppState, wakes, stop: asyncio.Event, routes: Path 
         await asyncio.sleep(every)
 
 
+def load_web():
+    from .web.server import create_app, create_redirect_app
+    return create_app, create_redirect_app
+
+
 async def run(opts: Options) -> None:
     store = SettingsStore(opts.data_dir / "settings.json")  # read only until root is dropped
     state = AppState()
@@ -175,6 +182,8 @@ async def run(opts: Options) -> None:
     credentials = SecretStore(opts.data_dir / "secrets.json", env_file=opts.data_dir / ".env")
     compositor = Compositor(driver, store, state, default_screens(), fps=opts.fps)
     compositor.auto.learned = Learned(opts.data_dir / "brightness_learned.json")  # from manual changes
+    panel = asyncio.create_task(compositor.run())  # light up now, the web server takes seconds to load
+    create_app, create_redirect_app = await asyncio.to_thread(load_web)
 
     http = httpx.AsyncClient(timeout=httpx.Timeout(10, connect=5), headers={"User-Agent": "matrixd"})
 
@@ -274,7 +283,7 @@ async def run(opts: Options) -> None:
     log.info("matrixd running: %s, %s", "emulator" if opts.emulator else "hardware",
              f"https://{opts.host}:{opts.https_port}" if https else f"http://{opts.host}:{opts.port}")
     try:
-        await asyncio.gather(compositor.run(), spotify_source.run(), extras.run(), rain.run(), weather.run(), stats.run(), mqtt.run(),
+        await asyncio.gather(panel, spotify_source.run(), extras.run(), rain.run(), weather.run(), stats.run(), mqtt.run(),
                              finish_boot(state, (spotify_source.wake, rain.wake, weather.wake), stopping),
                              watch_system(state, auth, pairing, updater, opts.data_dir / "update-running", stopping),
                              *(srv.serve(sockets=[sock]) for srv, sock in servers))

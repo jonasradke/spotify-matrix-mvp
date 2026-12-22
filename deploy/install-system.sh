@@ -25,6 +25,9 @@ if ! "$VENV/bin/python" -c "import rgbmatrix.core" 2>/dev/null; then
 fi
 "$VENV/bin/python" -c "import PIL, rgbmatrix; assert PIL.__file__.startswith('/usr/lib/python3/'), PIL.__file__"
 
+# matrixd cannot write these itself after dropping root, and compiling costs seconds at every start
+"$VENV/bin/python" -m compileall -q "$APP/matrixd" || true
+
 echo "==> certificate and sudo rule"
 bash "$DEPLOY/setup-web.sh"
 install -m 755 "$DEPLOY/spotify-keys.sh" /usr/local/sbin/matrix-spotify-keys
